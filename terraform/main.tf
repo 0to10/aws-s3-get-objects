@@ -1,8 +1,15 @@
+data "archive_file" "package" {
+  type             = "zip"
+  source_file      = var.binary_path
+  output_path      = "${path.root}/.terraform/${var.function_name}.zip"
+  output_file_mode = "0755"
+}
+
 resource "aws_lambda_function" "this" {
   function_name    = var.function_name
   role             = aws_iam_role.this.arn
-  filename         = var.package_path
-  source_code_hash = filebase64sha256(var.package_path)
+  filename         = data.archive_file.package.output_path
+  source_code_hash = data.archive_file.package.output_base64sha256
   runtime          = "provided.al2023"
   handler          = "bootstrap"
   architectures    = ["x86_64"]

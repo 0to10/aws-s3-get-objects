@@ -2,20 +2,16 @@
 
 Creates the Lambda with its role, its log group and the permission for API Gateway to invoke it.
 
-### Package
+### Binary
 
-Build the binary as described in the [main README](../README.md#build), then zip it from the
-repository root:
-
-```shell
-zip -j target/bootstrap.zip target/x86_64-unknown-linux-musl/release/bootstrap
-```
+Build the binary as described in the [main README](../README.md#build). The module zips it
+while planning, so run plan and apply in the same working directory.
 
 ### Required variables
 
 | Variable | Type | Description |
 |---|---|---|
-| `package_path` | string | Path to the zip file that contains the `bootstrap` binary |
+| `binary_path` | string | Path to the built binary; the file must be named `bootstrap` |
 | `bucket_name` | string | Bucket the function may read from |
 
 ### Options
@@ -49,7 +45,7 @@ This example serves the JSON files under `<domain>/.well-known/` at `/{domain}/f
 module "s3_get_objects" {
   source = "./aws-s3-get-objects/terraform"
 
-  package_path               = "./aws-s3-get-objects/target/bootstrap.zip"
+  binary_path                = "./aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
   bucket_name                = "example-bucket"
   object_key_patterns        = ["*/.well-known/*"]
   api_gateway_execution_arns = [aws_api_gateway_rest_api.this.execution_arn]

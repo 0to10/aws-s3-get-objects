@@ -1,5 +1,5 @@
-variable "package_path" {
-  description = "Path to the zip file that contains the bootstrap binary."
+variable "binary_path" {
+  description = "Path to the built binary; the file must be named bootstrap."
   type        = string
 }
 
