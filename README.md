@@ -28,6 +28,8 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 
 #### Options
 
+All options are optional.
+
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `resource_name` | string | `"objects"` | Name of the list in the response |
