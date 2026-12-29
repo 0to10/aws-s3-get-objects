@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use lambda_runtime::Error;
+use crate::error::GetObjectsError;
 
 pub struct ObjectSummary {
     pub key: String,
@@ -19,7 +19,7 @@ pub trait ObjectStore: Send + Sync + 'static {
         prefix: &str,
         cursor: Option<&str>,
         limit: i32,
-    ) -> impl Future<Output = Result<Page, Error>> + Send;
+    ) -> impl Future<Output = Result<Page, GetObjectsError>> + Send;
 
-    fn read(&self, bucket: &str, key: &str) -> impl Future<Output = Result<Vec<u8>, Error>> + Send;
+    fn read(&self, bucket: &str, key: &str) -> impl Future<Output = Result<Vec<u8>, GetObjectsError>> + Send;
 }

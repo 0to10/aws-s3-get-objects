@@ -3,11 +3,11 @@ use std::iter::Enumerate;
 use std::sync::Arc;
 use std::vec::IntoIter;
 
-use lambda_runtime::Error;
 use serde::Serialize;
 use serde_json::Value;
-use tokio::task::JoinSet;
+use tokio::task::{JoinError, JoinSet};
 
+use crate::error::GetObjectsError;
 use crate::links::Links;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
 use crate::request::{Options, Request};
@@ -36,7 +36,7 @@ struct FilledPage {
 pub async fn get_objects<S: ObjectStore>(
     store: Arc<S>,
     request: Request,
-) -> Result<Response, Error> {
+) -> Result<Response, GetObjectsError> {
     let options: Options = request.options.unwrap_or_default();
     let resource_name: String = options
         .resource_name
@@ -80,7 +80,7 @@ async fn fill_page<S: ObjectStore>(
     cursor: Option<&str>,
     page_size: i32,
     omit_exact_prefix_match: bool,
-) -> Result<FilledPage, Error> {
+) -> Result<FilledPage, GetObjectsError> {
     let mut items: Vec<Value> = Vec::new();
     let mut next_cursor: Option<String> = cursor.map(str::to_owned);
     let mut total_bytes: i64 = 0;
@@ -99,9 +99,9 @@ async fn fill_page<S: ObjectStore>(
 
         if total_bytes > MAX_TOTAL_BYTES {
             if round == 1 {
-                return Err(
-                    format!("total size of {total_bytes} bytes exceeds {MAX_TOTAL_BYTES}").into(),
-                );
+                return Err(GetObjectsError::PageTooLarge(format!(
+                    "total size of {total_bytes} bytes exceeds {MAX_TOTAL_BYTES}"
+                )));
             }
 
             // The cursor still points at this round, so the next page starts with it.
@@ -121,9 +121,11 @@ async fn fill_page<S: ObjectStore>(
     Ok(FilledPage { items, next_cursor })
 }
 
-fn ensure_valid_page_size(page_size: i32) -> Result<(), Error> {
+fn ensure_valid_page_size(page_size: i32) -> Result<(), GetObjectsError> {
     if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
-        return Err(format!("page_size {page_size} is not between 1 and {MAX_PAGE_SIZE}").into());
+        return Err(GetObjectsError::InvalidRequest(format!(
+            "invalid request: page_size {page_size} is not between 1 and {MAX_PAGE_SIZE}"
+        )));
     }
 
     Ok(())
@@ -151,10 +153,10 @@ async fn read_all<S: ObjectStore>(
     store: Arc<S>,
     bucket: &str,
     summaries: Vec<ObjectSummary>,
-) -> Result<Vec<Vec<u8>>, Error> {
+) -> Result<Vec<Vec<u8>>, GetObjectsError> {
     let bucket: Arc<str> = bucket.into();
     let mut pending: Enumerate<IntoIter<ObjectSummary>> = summaries.into_iter().enumerate();
-    let mut reads: JoinSet<Result<(usize, Vec<u8>), Error>> = JoinSet::new();
+    let mut reads: JoinSet<Result<(usize, Vec<u8>), GetObjectsError>> = JoinSet::new();
     let mut contents: Vec<(usize, Vec<u8>)> = Vec::new();
 
     loop {
@@ -174,7 +176,7 @@ async fn read_all<S: ObjectStore>(
         }
 
         match (&mut reads).join_next().await {
-            Some(read) => (&mut contents).push(read??),
+            Some(read) => (&mut contents).push(read.map_err(incomplete)??),
             None => break,
         }
     }
@@ -185,6 +187,10 @@ async fn read_all<S: ObjectStore>(
         .into_iter()
         .map(|(_, content): (usize, Vec<u8>)| -> Vec<u8> { content })
         .collect())
+}
+
+fn incomplete(_: JoinError) -> GetObjectsError {
+    GetObjectsError::ObjectsUnavailable("reading the objects did not complete".to_owned())
 }
 
 #[cfg(test)]

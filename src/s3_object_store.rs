@@ -4,8 +4,8 @@ use aws_sdk_s3::operation::list_objects_v2::{ListObjectsV2Error, ListObjectsV2Ou
 use aws_sdk_s3::primitives::{AggregatedBytes, ByteStreamError};
 use aws_sdk_s3::types::Object;
 use aws_sdk_s3::Client;
-use lambda_runtime::Error;
 
+use crate::error::GetObjectsError;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
 
 pub struct S3ObjectStore {
@@ -25,7 +25,7 @@ impl ObjectStore for S3ObjectStore {
         prefix: &str,
         cursor: Option<&str>,
         limit: i32,
-    ) -> Result<Page, Error> {
+    ) -> Result<Page, GetObjectsError> {
         let response: ListObjectsV2Output = self
             .client
             .list_objects_v2()
@@ -35,7 +35,7 @@ impl ObjectStore for S3ObjectStore {
             .max_keys(limit)
             .send()
             .await
-            .map_err(|e: SdkError<ListObjectsV2Error>| -> Error {
+            .map_err(|e: SdkError<ListObjectsV2Error>| -> GetObjectsError {
                 logged(format!("cannot list objects under {prefix}"), e)
             })?;
 
@@ -56,7 +56,7 @@ impl ObjectStore for S3ObjectStore {
         })
     }
 
-    async fn read(&self, bucket: &str, key: &str) -> Result<Vec<u8>, Error> {
+    async fn read(&self, bucket: &str, key: &str) -> Result<Vec<u8>, GetObjectsError> {
         let object: GetObjectOutput = self
             .client
             .get_object()
@@ -64,7 +64,7 @@ impl ObjectStore for S3ObjectStore {
             .key(key)
             .send()
             .await
-            .map_err(|e: SdkError<GetObjectError>| -> Error {
+            .map_err(|e: SdkError<GetObjectError>| -> GetObjectsError {
                 logged(format!("cannot read object {key}"), e)
             })?;
 
@@ -72,7 +72,7 @@ impl ObjectStore for S3ObjectStore {
             .body
             .collect()
             .await
-            .map_err(|e: ByteStreamError| -> Error {
+            .map_err(|e: ByteStreamError| -> GetObjectsError {
                 logged(format!("cannot read object {key}"), e)
             })?;
 
@@ -82,8 +82,8 @@ impl ObjectStore for S3ObjectStore {
 
 /// Logs the full cause and returns only the message, because the returned error
 /// reaches the caller of the function.
-fn logged(message: String, cause: impl std::error::Error) -> Error {
+fn logged(message: String, cause: impl std::error::Error) -> GetObjectsError {
     eprintln!("{message}: {}", DisplayErrorContext(cause));
 
-    message.into()
+    GetObjectsError::ObjectsUnavailable(message)
 }

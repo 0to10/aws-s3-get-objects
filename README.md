@@ -68,8 +68,8 @@ All parameters of the Options object are optional.
 
 ```json
 {
-  "errorType": "alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>",
-  "errorMessage": "page_size 201 is not between 1 and 200"
+  "errorType": "InvalidRequest",
+  "errorMessage": "invalid request: page_size 201 is not between 1 and 200"
 }
 ```
 
@@ -78,12 +78,13 @@ All parameters of the Options object are optional.
 The function does not set these codes itself. Apart from 504, API Gateway returns 200 for every
 error until integration responses map `errorMessage` to a code. The recommended mapping is:
 
-| Code | Reason |
-|---|---|
-| 200 | The page was returned, even if it holds no items |
-| 400 | The request is invalid: a parameter is missing, has the wrong type or is out of range |
-| 500 | The objects could not be listed or read, or the first round exceeds 5 MiB |
-| 504 | The function did not finish within the integration timeout |
+| Code | Error type | Reason |
+|---|---|---|
+| 200 | | The page was returned, even if it holds no items |
+| 400 | `InvalidRequest` | A parameter is missing, has the wrong type or is out of range |
+| 500 | `ObjectsUnavailable` | The objects could not be listed or read |
+| 500 | `PageTooLarge` | The first round exceeds 5 MiB |
+| 504 | | The function did not finish within the integration timeout |
 
 ### Known limitations
 

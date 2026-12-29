@@ -1,3 +1,4 @@
+use lambda_runtime::Diagnostic;
 use serde_json::{json, to_value};
 
 use super::*;
@@ -31,12 +32,12 @@ impl ObjectStore for FakeStore {
         prefix: &str,
         cursor: Option<&str>,
         limit: i32,
-    ) -> Result<Page, Error> {
+    ) -> Result<Page, GetObjectsError> {
         if !self.listable {
-            return Err("cannot list".into());
+            return Err(GetObjectsError::ObjectsUnavailable("cannot list".to_owned()));
         }
 
-        let start: usize = cursor.map_or(Ok(0), str::parse)?;
+        let start: usize = cursor.map_or(0, |cursor: &str| -> usize { cursor.parse().unwrap() });
         let end: usize = start + limit as usize;
 
         Ok(Page {
@@ -56,12 +57,12 @@ impl ObjectStore for FakeStore {
         })
     }
 
-    async fn read(&self, _bucket: &str, key: &str) -> Result<Vec<u8>, Error> {
+    async fn read(&self, _bucket: &str, key: &str) -> Result<Vec<u8>, GetObjectsError> {
         let object: &FakeObject = self
             .objects
             .iter()
             .find(|object: &&FakeObject| -> bool { key == format!("{PREFIX}{}", object.name) })
-            .ok_or("no such key")?;
+            .expect("only listed objects are read");
 
         match object.body {
             Body::Bytes(bytes) => Ok(bytes.to_vec()),
@@ -71,7 +72,7 @@ impl ObjectStore for FakeStore {
                 }
                 Ok(bytes.to_vec())
             }
-            Body::Unreadable => Err(format!("cannot read {key}").into()),
+            Body::Unreadable => Err(GetObjectsError::ObjectsUnavailable(format!("cannot read {key}"))),
         }
     }
 }
@@ -117,8 +118,8 @@ fn sized(page_size: i32) -> Request {
     Request { options: Some(options), ..request() }
 }
 
-async fn fail(store: Arc<FakeStore>, request: Request) -> String {
-    get_objects(store, request).await.err().expect("should fail").to_string()
+async fn fail(store: Arc<FakeStore>, request: Request) -> Diagnostic {
+    get_objects(store, request).await.err().expect("should fail").into()
 }
 
 fn count(response: &Value) -> Option<usize> {
@@ -198,9 +199,10 @@ async fn page_size_can_be_set_up_to_200() {
 #[tokio::test]
 async fn rejects_a_page_size_outside_1_to_200() {
     for page_size in [-1, 0, 201] {
-        let error: String = fail(numbered(1), sized(page_size)).await;
+        let error: Diagnostic = fail(numbered(1), sized(page_size)).await;
 
-        assert!(error.contains("page_size"), "{error}");
+        assert_eq!(error.error_type, "InvalidRequest");
+        assert!(error.error_message.contains("page_size"), "{}", error.error_message);
     }
 }
 
@@ -304,19 +306,28 @@ async fn rejects_a_page_over_the_size_limit() {
         FakeObject { size: half, ..object("b", Body::Bytes(b"{}")) },
     ]);
 
-    assert!(fail(store, request()).await.contains("exceeds"));
+    let error: Diagnostic = fail(store, request()).await;
+
+    assert_eq!(error.error_type, "PageTooLarge");
+    assert!(error.error_message.contains("exceeds"), "{}", error.error_message);
 }
 
 #[tokio::test]
 async fn fails_when_an_object_cannot_be_read() {
     let store: Arc<FakeStore> = store(vec![object("a", Body::Bytes(b"{}")), object("b", Body::Unreadable)]);
 
-    assert!(fail(store, request()).await.contains("cannot read"));
+    let error: Diagnostic = fail(store, request()).await;
+
+    assert_eq!(error.error_type, "ObjectsUnavailable");
+    assert!(error.error_message.contains("cannot read"), "{}", error.error_message);
 }
 
 #[tokio::test]
 async fn fails_when_listing_fails() {
     let store: Arc<FakeStore> = Arc::new(FakeStore { objects: vec![], listable: false });
 
-    assert!(fail(store, request()).await.contains("cannot list"));
+    let error: Diagnostic = fail(store, request()).await;
+
+    assert_eq!(error.error_type, "ObjectsUnavailable");
+    assert!(error.error_message.contains("cannot list"), "{}", error.error_message);
 }
