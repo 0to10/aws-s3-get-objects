@@ -60,18 +60,20 @@ All parameters of the Options object are optional.
 | `_links.next.cursor` | string | no | Cursor of the next page, not encoded |
 | `count` | integer | no | Number of items on this page |
 
+The function fails, rather than returning a partial page, when:
+
+- `page_size` is outside 1 to 200;
+- the prefix cannot be listed or an object cannot be read;
+- the objects in the first round together exceed 5 MiB.
+
+### Known limitations
+
 Objects that do not contain valid JSON are discarded. The function lists and reads further
 objects to fill the page, in at most 3 rounds, and then returns what it has. A page can
 therefore still hold fewer items, or none, while `next` is set.
 
 The objects read for one page may total 5 MiB. A later round that would exceed that is left
 to the next page.
-
-The function fails, rather than returning a partial page, when:
-
-- `page_size` is outside 1 to 200;
-- the prefix cannot be listed or an object cannot be read;
-- the objects in the first round together exceed 5 MiB.
 
 ### Permissions
 
