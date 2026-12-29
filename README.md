@@ -1,6 +1,7 @@
 # AWS S3 GetObjects
 
-A Lambda that returns the contents of the JSON objects under an S3 prefix, in pages.
+A Lambda that returns the contents of the JSON objects directly under an S3 prefix, in pages.
+Objects in nested folders are excluded.
 
 ### Quick start
 
@@ -45,7 +46,7 @@ function; see [Use in API Gateway](#use-in-api-gateway) for a complete example.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `bucket` | string | yes | Bucket to read from |
-| `prefix` | string | yes | Prefix the objects are listed under |
+| `prefix` | string | yes | Prefix the objects are listed under; end a folder with `/` |
 | `path` | string | yes | Path the links are built from |
 | `cursor` | string | no | Selects a page; leave it out or empty for the first page |
 | `options` | object | no | See [Options](#options) |
@@ -114,6 +115,8 @@ error until integration responses map `errorMessage` to a code. The recommended 
 - A page is not guaranteed to be full. The function lists and reads objects in at most
   3 rounds, so a page can hold fewer items than `page_size`, or none, while `next`
   is set.
+- Nested folders are excluded, but each one takes the place of an object while a page is
+  filled. Many of them next to the objects lead to short pages.
 - A page cannot cover more than 5 MiB of objects, including those left out. It ends early when
   a second or third round would exceed that.
 

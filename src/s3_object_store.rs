@@ -8,6 +8,7 @@ use aws_sdk_s3::Client;
 use crate::error::GetObjectsError;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
 
+const FOLDER_SEPARATOR: &str = "/";
 const UNAVAILABLE: &str = "the objects could not be listed or read";
 
 pub struct S3ObjectStore {
@@ -33,6 +34,7 @@ impl ObjectStore for S3ObjectStore {
             .list_objects_v2()
             .bucket(bucket)
             .prefix(prefix)
+            .delimiter(FOLDER_SEPARATOR)
             .set_continuation_token(cursor.map(str::to_owned))
             .max_keys(limit)
             .send()

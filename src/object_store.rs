@@ -13,6 +13,7 @@ pub struct Page {
 }
 
 pub trait ObjectStore: Send + Sync + 'static {
+    /// Lists the objects directly under the prefix, without those in nested folders.
     fn list(
         &self,
         bucket: &str,
