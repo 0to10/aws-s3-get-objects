@@ -22,9 +22,9 @@ impl Links {
     pub fn new(path: &str, cursor: Option<&str>, next_cursor: Option<String>) -> Self {
         Self {
             current: Link {
-                href: cursor.map_or_else(|| path.to_owned(), |cursor| href(path, cursor)),
+                href: cursor.map_or_else(|| path.to_owned(), |cursor: &str| href(path, cursor)),
             },
-            next: next_cursor.map(|cursor| NextLink {
+            next: next_cursor.map(|cursor: String| NextLink {
                 href: href(path, &cursor),
                 cursor,
             }),
@@ -39,7 +39,7 @@ fn href(path: &str, cursor: &str) -> String {
 fn percent_encode(value: &str) -> String {
     value
         .bytes()
-        .map(|byte| match byte {
+        .map(|byte: u8| match byte {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
                 char::from(byte).to_string()
             }
@@ -56,7 +56,7 @@ mod tests {
 
     #[test]
     fn first_and_only_page_has_no_next() {
-        let links = Links::new("/files", None, None);
+        let links: Links = Links::new("/files", None, None);
 
         assert_eq!(
             to_value(links).unwrap(),
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn next_carries_the_encoded_href_and_the_raw_cursor() {
-        let links = Links::new("/files", None, Some("a+b/c=".to_owned()));
+        let links: Links = Links::new("/files", None, Some("a+b/c=".to_owned()));
 
         assert_eq!(
             to_value(links).unwrap()["next"],
@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn self_includes_the_current_cursor() {
-        let links = Links::new("/files", Some("a+b"), None);
+        let links: Links = Links::new("/files", Some("a+b"), None);
 
         assert_eq!(
             to_value(links).unwrap()["self"],

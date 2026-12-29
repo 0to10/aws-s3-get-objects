@@ -1,4 +1,8 @@
-use aws_sdk_s3::error::DisplayErrorContext;
+use aws_sdk_s3::error::{DisplayErrorContext, SdkError};
+use aws_sdk_s3::operation::get_object::{GetObjectError, GetObjectOutput};
+use aws_sdk_s3::operation::list_objects_v2::{ListObjectsV2Error, ListObjectsV2Output};
+use aws_sdk_s3::primitives::{AggregatedBytes, ByteStreamError};
+use aws_sdk_s3::types::Object;
 use aws_sdk_s3::Client;
 use lambda_runtime::Error;
 
@@ -22,7 +26,7 @@ impl ObjectStore for S3ObjectStore {
         cursor: Option<&str>,
         limit: i32,
     ) -> Result<Page, Error> {
-        let response = self
+        let response: ListObjectsV2Output = self
             .client
             .list_objects_v2()
             .bucket(bucket)
@@ -31,12 +35,14 @@ impl ObjectStore for S3ObjectStore {
             .max_keys(limit)
             .send()
             .await
-            .map_err(|e| logged(format!("cannot list objects under {prefix}"), e))?;
+            .map_err(|e: SdkError<ListObjectsV2Error>| {
+                logged(format!("cannot list objects under {prefix}"), e)
+            })?;
 
-        let objects = response
+        let objects: Vec<ObjectSummary> = response
             .contents()
             .iter()
-            .map(|object| ObjectSummary {
+            .map(|object: &Object| ObjectSummary {
                 key: object.key().unwrap_or_default().to_owned(),
                 size: object.size().unwrap_or_default(),
             })
@@ -49,20 +55,20 @@ impl ObjectStore for S3ObjectStore {
     }
 
     async fn read(&self, bucket: &str, key: &str) -> Result<Vec<u8>, Error> {
-        let object = self
+        let object: GetObjectOutput = self
             .client
             .get_object()
             .bucket(bucket)
             .key(key)
             .send()
             .await
-            .map_err(|e| logged(format!("cannot read object {key}"), e))?;
+            .map_err(|e: SdkError<GetObjectError>| logged(format!("cannot read object {key}"), e))?;
 
-        let body = object
+        let body: AggregatedBytes = object
             .body
             .collect()
             .await
-            .map_err(|e| logged(format!("cannot read object {key}"), e))?;
+            .map_err(|e: ByteStreamError| logged(format!("cannot read object {key}"), e))?;
 
         Ok(body.to_vec())
     }

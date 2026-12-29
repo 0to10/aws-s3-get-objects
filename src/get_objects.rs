@@ -1,5 +1,7 @@
 use std::collections::HashMap;
+use std::iter::Enumerate;
 use std::sync::Arc;
+use std::vec::IntoIter;
 
 use lambda_runtime::Error;
 use serde::Serialize;
@@ -7,8 +9,8 @@ use serde_json::Value;
 use tokio::task::JoinSet;
 
 use crate::links::Links;
-use crate::object_store::{ObjectStore, ObjectSummary};
-use crate::request::Request;
+use crate::object_store::{ObjectStore, ObjectSummary, Page};
+use crate::request::{Options, Request};
 
 const PAGE_SIZE: i32 = 100;
 /// Lambda caps a response at 6 MB; the margin leaves room for the links and JSON escaping.
@@ -27,31 +29,39 @@ pub async fn get_objects<S: ObjectStore>(
     store: Arc<S>,
     request: Request,
 ) -> Result<Response, Error> {
-    let options = request.options.unwrap_or_default();
-    let resource_name = options.resource_name.unwrap_or_else(|| "objects".to_owned());
-    let omit_exact_prefix_match = options.omit_exact_prefix_match.unwrap_or(true);
-    // API Gateway passes an absent query parameter as an empty string.
-    let cursor = request.cursor.as_deref().filter(|cursor| !cursor.is_empty());
+    let options: Options = request.options.unwrap_or_default();
+    let resource_name: String = options.resource_name.unwrap_or_else(|| "objects".to_owned());
+    let omit_exact_prefix_match: bool = options.omit_exact_prefix_match.unwrap_or(true);
 
-    let mut page = store
+    // API Gateway passes an absent query parameter as an empty string.
+    let cursor: Option<&str> = request.cursor.as_deref().filter(|cursor: &&str| !cursor.is_empty());
+
+    let mut page: Page = store
         .list(&request.bucket, &request.prefix, cursor, PAGE_SIZE)
         .await?;
-    page.objects
-        .retain(|summary| !(omit_exact_prefix_match && summary.key == request.prefix));
+
+    (&mut page.objects).retain(|summary: &ObjectSummary| {
+        !(omit_exact_prefix_match && summary.key == request.prefix)
+    });
 
     ensure_within_limit(&page.objects)?;
 
-    let links = Links::new(&request.path, cursor, page.next_cursor);
-    let contents = read_all(store, request.bucket, page.objects).await?;
+    let links: Links = Links::new(&request.path, cursor, page.next_cursor);
+    let contents: Vec<Vec<u8>> = read_all(store, request.bucket, page.objects).await?;
 
     Ok(Response {
-        resources: HashMap::from([(resource_name, parse_valid(contents))]),
+        resources: HashMap::from([(
+            resource_name,
+            parse_valid(contents))
+        ]),
         links,
     })
 }
 
 fn ensure_within_limit(summaries: &[ObjectSummary]) -> Result<(), Error> {
-    let total: i64 = summaries.iter().map(|summary| summary.size).sum();
+    let total: i64 = summaries.iter().map(|summary: &ObjectSummary| {
+        summary.size
+    }).sum();
 
     if total > MAX_TOTAL_BYTES {
         return Err(format!("total size of {total} bytes exceeds {MAX_TOTAL_BYTES}").into());
@@ -64,7 +74,9 @@ fn ensure_within_limit(summaries: &[ObjectSummary]) -> Result<(), Error> {
 fn parse_valid(contents: Vec<Vec<u8>>) -> Vec<Value> {
     contents
         .iter()
-        .filter_map(|content| serde_json::from_slice(content).ok())
+        .filter_map(|content: &Vec<u8>| {
+            serde_json::from_slice(content).ok()
+        })
         .collect()
 }
 
@@ -75,23 +87,23 @@ async fn read_all<S: ObjectStore>(
     summaries: Vec<ObjectSummary>,
 ) -> Result<Vec<Vec<u8>>, Error> {
     let bucket: Arc<str> = bucket.into();
-    let mut pending = summaries.into_iter().enumerate();
-    let mut reads = JoinSet::new();
-    let mut contents = Vec::new();
+    let mut pending: Enumerate<IntoIter<ObjectSummary>> = summaries.into_iter().enumerate();
+    let mut reads: JoinSet<Result<(usize, Vec<u8>), Error>> = JoinSet::new();
+    let mut contents: Vec<(usize, Vec<u8>)> = Vec::new();
 
     loop {
         while reads.len() < MAX_PARALLEL_READS {
-            let Some((position, summary)) = pending.next() else {
+            let Some((position, summary)): Option<(usize, ObjectSummary)> = pending.next() else {
                 break;
             };
-            let store = Arc::clone(&store);
-            let bucket = Arc::clone(&bucket);
+            let store: Arc<S> = Arc::clone(&store);
+            let bucket: Arc<str> = Arc::clone(&bucket);
 
             reads.spawn(async move {
                 store
                     .read(&bucket, &summary.key)
                     .await
-                    .map(|content| (position, content))
+                    .map(|content: Vec<u8>| (position, content))
             });
         }
 
@@ -101,9 +113,12 @@ async fn read_all<S: ObjectStore>(
         }
     }
 
-    contents.sort_by_key(|(position, _)| *position);
+    contents.sort_by_key(|(position, _): &(usize, Vec<u8>)| *position);
 
-    Ok(contents.into_iter().map(|(_, content)| content).collect())
+    Ok(contents
+        .into_iter()
+        .map(|(_, content): (usize, Vec<u8>)| content)
+        .collect())
 }
 
 #[cfg(test)]
