@@ -1,8 +1,10 @@
+use serde_json::{json, to_value};
+
 use super::*;
-use crate::object_store::ObjectSummary;
+use crate::object_store::Page;
 use crate::request::Options;
 
-const PREFIX: &str = "example.com/.well-known/";
+const PREFIX: &str = "example.com/files/";
 
 enum Body {
     Bytes(&'static [u8]),
@@ -11,7 +13,7 @@ enum Body {
 }
 
 struct FakeObject {
-    name: &'static str,
+    name: String,
     size: i64,
     body: Body,
 }
@@ -21,21 +23,35 @@ struct FakeStore {
     listable: bool,
 }
 
+/// Pages like S3 does; the cursor is the position at which the next page starts.
 impl ObjectStore for FakeStore {
-    async fn list(&self, _bucket: &str, prefix: &str) -> Result<Vec<ObjectSummary>, Error> {
+    async fn list(
+        &self,
+        _bucket: &str,
+        prefix: &str,
+        cursor: Option<&str>,
+        limit: i32,
+    ) -> Result<Page, Error> {
         if !self.listable {
             return Err("cannot list".into());
         }
 
-        Ok(self
-            .objects
-            .iter()
-            .map(|object| ObjectSummary {
-                key: format!("{prefix}{}", object.name),
-                size: object.size,
-                last_modified: Some("2026-01-01T00:00:00Z".to_owned()),
-            })
-            .collect())
+        let start: usize = cursor.map_or(Ok(0), str::parse)?;
+        let end = start + limit as usize;
+
+        Ok(Page {
+            objects: self
+                .objects
+                .iter()
+                .skip(start)
+                .take(limit as usize)
+                .map(|object| ObjectSummary {
+                    key: format!("{prefix}{}", object.name),
+                    size: object.size,
+                })
+                .collect(),
+            next_cursor: (end < self.objects.len()).then(|| end.to_string()),
+        })
     }
 
     async fn read(&self, _bucket: &str, key: &str) -> Result<Vec<u8>, Error> {
@@ -58,137 +74,161 @@ impl ObjectStore for FakeStore {
     }
 }
 
-fn object(name: &'static str, body: Body) -> FakeObject {
+fn object(name: &str, body: Body) -> FakeObject {
     let size = match body {
         Body::Bytes(bytes) | Body::Slow(bytes) => bytes.len() as i64,
         Body::Unreadable => 1,
     };
 
-    FakeObject { name, size, body }
+    FakeObject { name: name.to_owned(), size, body }
 }
 
 fn store(objects: Vec<FakeObject>) -> Arc<FakeStore> {
     Arc::new(FakeStore { objects, listable: true })
 }
 
-fn request(options: Option<Options>) -> Request {
+fn numbered(count: usize) -> Arc<FakeStore> {
+    store((0..count).map(|n| object(&n.to_string(), Body::Bytes(b"{}"))).collect())
+}
+
+fn request() -> Request {
     Request {
         bucket: "example-bucket".to_owned(),
         prefix: PREFIX.to_owned(),
-        options,
+        path: "/files".to_owned(),
+        cursor: None,
+        options: None,
     }
 }
 
-fn keys(result: &HashMap<String, Vec<ObjectWithContent>>) -> Vec<&str> {
-    result["objects"].iter().map(|object| object.key.as_str()).collect()
+async fn respond(store: Arc<FakeStore>, request: Request) -> Value {
+    to_value(get_objects(store, request).await.unwrap()).unwrap()
+}
+
+async fn fail(store: Arc<FakeStore>) -> String {
+    get_objects(store, request()).await.err().expect("should fail").to_string()
+}
+
+fn count(response: &Value) -> Option<usize> {
+    response["objects"].as_array().map(Vec::len)
 }
 
 #[tokio::test]
-async fn returns_metadata_and_content() {
-    let store = store(vec![object("security.txt", Body::Bytes(b"Contact: x\n"))]);
-
-    let result = get_objects(store, request(None)).await.unwrap();
+async fn returns_parsed_contents_with_links() {
+    let store = store(vec![object("a.json", Body::Bytes(br#"{"name": "Example"}"#))]);
 
     assert_eq!(
-        result.get("objects"),
-        Some(&vec![ObjectWithContent {
-            key: "example.com/.well-known/security.txt".to_owned(),
-            size: 11,
-            last_modified: Some("2026-01-01T00:00:00Z".to_owned()),
-            content: "Contact: x\n".to_owned(),
-        }])
+        respond(store, request()).await,
+        json!({
+            "_links": { "self": { "href": "/files" }, "next": null },
+            "objects": [{ "name": "Example" }]
+        })
     );
 }
 
 #[tokio::test]
-async fn returns_an_empty_list_when_nothing_matches() {
-    let result = get_objects(store(vec![]), request(None)).await.unwrap();
+async fn discards_objects_without_valid_json() {
+    let store = store(vec![
+        object("empty", Body::Bytes(b"")),
+        object("text", Body::Bytes(b"Contact: x")),
+        object("binary", Body::Bytes(&[0xff])),
+        object("valid", Body::Bytes(b"{\"a\": 1}")),
+    ]);
 
-    assert_eq!(result.get("objects"), Some(&vec![]));
+    assert_eq!(respond(store, request()).await["objects"], json!([{ "a": 1 }]));
+}
+
+#[tokio::test]
+async fn returns_an_empty_list_when_nothing_matches() {
+    assert_eq!(respond(store(vec![]), request()).await["objects"], json!([]));
 }
 
 #[tokio::test]
 async fn keeps_listing_order_when_reads_finish_out_of_order() {
-    let store = store(vec![object("a", Body::Slow(b"a")), object("b", Body::Bytes(b"b"))]);
+    let store = store(vec![object("a", Body::Slow(b"{\"n\":1}")), object("b", Body::Bytes(b"{\"n\":2}"))]);
 
-    let result = get_objects(store, request(None)).await.unwrap();
-
-    assert_eq!(keys(&result), ["example.com/.well-known/a", "example.com/.well-known/b"]);
+    assert_eq!(respond(store, request()).await["objects"], json!([{ "n": 1 }, { "n": 2 }]));
 }
 
 #[tokio::test]
-async fn returns_every_object_beyond_the_parallel_read_limit() {
-    let objects = (0..MAX_PARALLEL_READS * 2 + 1).map(|_| object("a", Body::Bytes(b"a"))).collect();
+async fn first_page_holds_100_objects_and_links_to_the_next() {
+    let response = respond(numbered(101), request()).await;
 
-    let result = get_objects(store(objects), request(None)).await.unwrap();
+    assert_eq!(count(&response), Some(100));
+    assert_eq!(
+        response["_links"]["next"],
+        json!({ "href": "/files?cursor=100", "cursor": "100" })
+    );
+}
 
-    assert_eq!(result["objects"].len(), MAX_PARALLEL_READS * 2 + 1);
+#[tokio::test]
+async fn cursor_selects_the_next_page() {
+    let request = Request { cursor: Some("100".to_owned()), ..request() };
+
+    let response = respond(numbered(101), request).await;
+
+    assert_eq!(count(&response), Some(1));
+    assert_eq!(
+        response["_links"],
+        json!({ "self": { "href": "/files?cursor=100" }, "next": null })
+    );
+}
+
+#[tokio::test]
+async fn an_empty_cursor_means_the_first_page() {
+    let request = Request { cursor: Some(String::new()), ..request() };
+
+    let response = respond(numbered(1), request).await;
+
+    assert_eq!(count(&response), Some(1));
+    assert_eq!(response["_links"]["self"], json!({ "href": "/files" }));
 }
 
 #[tokio::test]
 async fn omits_the_exact_prefix_match_by_default() {
-    let store = store(vec![object("", Body::Bytes(b"")), object("a", Body::Bytes(b"a"))]);
+    let store = store(vec![object("", Body::Bytes(b"{\"n\":0}")), object("a", Body::Bytes(b"{\"n\":1}"))]);
 
-    let result = get_objects(store, request(None)).await.unwrap();
-
-    assert_eq!(keys(&result), ["example.com/.well-known/a"]);
+    assert_eq!(respond(store, request()).await["objects"], json!([{ "n": 1 }]));
 }
 
 #[tokio::test]
 async fn keeps_the_exact_prefix_match_on_request() {
-    let store = store(vec![object("", Body::Bytes(b""))]);
+    let store = store(vec![object("", Body::Bytes(b"{\"n\":0}"))]);
     let options = Options { omit_exact_prefix_match: Some(false), ..Options::default() };
+    let request = Request { options: Some(options), ..request() };
 
-    let result = get_objects(store, request(Some(options))).await.unwrap();
-
-    assert_eq!(keys(&result), [PREFIX]);
+    assert_eq!(respond(store, request).await["objects"], json!([{ "n": 0 }]));
 }
 
 #[tokio::test]
 async fn names_the_list_after_the_requested_resource() {
     let options = Options { resource_name: Some("files".to_owned()), ..Options::default() };
+    let request = Request { options: Some(options), ..request() };
 
-    let result = get_objects(store(vec![]), request(Some(options))).await.unwrap();
-
-    assert_eq!(result.keys().collect::<Vec<_>>(), ["files"]);
+    assert_eq!(respond(store(vec![]), request).await["files"], json!([]));
 }
 
 #[tokio::test]
-async fn rejects_a_total_size_over_the_limit() {
+async fn rejects_a_page_over_the_size_limit() {
     let half = MAX_TOTAL_BYTES / 2 + 1;
     let store = store(vec![
-        FakeObject { name: "a", size: half, body: Body::Bytes(b"a") },
-        FakeObject { name: "b", size: half, body: Body::Bytes(b"b") },
+        FakeObject { size: half, ..object("a", Body::Bytes(b"{}")) },
+        FakeObject { size: half, ..object("b", Body::Bytes(b"{}")) },
     ]);
 
-    let error = get_objects(store, request(None)).await.unwrap_err();
-
-    assert!(error.to_string().contains("exceeds"), "{error}");
-}
-
-#[tokio::test]
-async fn names_the_object_that_is_not_utf8() {
-    let store = store(vec![object("logo.png", Body::Bytes(&[0xff]))]);
-
-    let error = get_objects(store, request(None)).await.unwrap_err();
-
-    assert!(error.to_string().contains("logo.png"), "{error}");
+    assert!(fail(store).await.contains("exceeds"));
 }
 
 #[tokio::test]
 async fn fails_when_an_object_cannot_be_read() {
-    let store = store(vec![object("a", Body::Bytes(b"a")), object("b", Body::Unreadable)]);
+    let store = store(vec![object("a", Body::Bytes(b"{}")), object("b", Body::Unreadable)]);
 
-    let error = get_objects(store, request(None)).await.unwrap_err();
-
-    assert!(error.to_string().contains("cannot read"), "{error}");
+    assert!(fail(store).await.contains("cannot read"));
 }
 
 #[tokio::test]
 async fn fails_when_listing_fails() {
     let store = Arc::new(FakeStore { objects: vec![], listable: false });
 
-    let error = get_objects(store, request(None)).await.unwrap_err();
-
-    assert!(error.to_string().contains("cannot list"), "{error}");
+    assert!(fail(store).await.contains("cannot list"));
 }

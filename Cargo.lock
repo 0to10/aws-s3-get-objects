@@ -164,6 +164,7 @@ dependencies = [
  "aws-sdk-s3",
  "lambda_runtime",
  "serde",
+ "serde_json",
  "tokio",
 ]
 

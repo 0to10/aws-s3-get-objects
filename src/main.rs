@@ -2,6 +2,7 @@
 #![deny(unsafe_code)]
 
 mod get_objects;
+mod links;
 mod object_store;
 mod request;
 mod s3_object_store;

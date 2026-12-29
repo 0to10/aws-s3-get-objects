@@ -2,7 +2,7 @@ use aws_sdk_s3::error::DisplayErrorContext;
 use aws_sdk_s3::Client;
 use lambda_runtime::Error;
 
-use crate::object_store::{ObjectStore, ObjectSummary};
+use crate::object_store::{ObjectStore, ObjectSummary, Page};
 
 pub struct S3ObjectStore {
     client: Client,
@@ -15,28 +15,37 @@ impl S3ObjectStore {
 }
 
 impl ObjectStore for S3ObjectStore {
-    async fn list(&self, bucket: &str, prefix: &str) -> Result<Vec<ObjectSummary>, Error> {
-        let mut pages = self
+    async fn list(
+        &self,
+        bucket: &str,
+        prefix: &str,
+        cursor: Option<&str>,
+        limit: i32,
+    ) -> Result<Page, Error> {
+        let response = self
             .client
             .list_objects_v2()
             .bucket(bucket)
             .prefix(prefix)
-            .into_paginator()
-            .send();
+            .set_continuation_token(cursor.map(str::to_owned))
+            .max_keys(limit)
+            .send()
+            .await
+            .map_err(|e| logged(format!("cannot list objects under {prefix}"), e))?;
 
-        let mut summaries = Vec::new();
-
-        while let Some(page) = pages.next().await {
-            let page = page.map_err(|e| logged(format!("cannot list objects under {prefix}"), e))?;
-
-            summaries.extend(page.contents().iter().map(|object| ObjectSummary {
+        let objects = response
+            .contents()
+            .iter()
+            .map(|object| ObjectSummary {
                 key: object.key().unwrap_or_default().to_owned(),
                 size: object.size().unwrap_or_default(),
-                last_modified: object.last_modified().map(|at| at.to_string()),
-            }));
-        }
+            })
+            .collect();
 
-        Ok(summaries)
+        Ok(Page {
+            objects,
+            next_cursor: response.next_continuation_token,
+        })
     }
 
     async fn read(&self, bucket: &str, key: &str) -> Result<Vec<u8>, Error> {

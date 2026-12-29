@@ -1,13 +1,15 @@
 # aws-s3-get-objects
 
-A Lambda that returns the objects under an S3 prefix, including their contents.
+A Lambda that returns the contents of the JSON objects under an S3 prefix, in pages.
 
 ### Request
 
 ```json
 {
   "bucket": "example-bucket",
-  "prefix": "example.com/.well-known/",
+  "prefix": "example.com/files/",
+  "path": "/example.com/files",
+  "cursor": "",
   "options": {
     "resource_name": "objects",
     "omit_exact_prefix_match": true
@@ -15,28 +17,30 @@ A Lambda that returns the objects under an S3 prefix, including their contents.
 }
 ```
 
-`options` is optional; the values shown are the defaults.
+`path` is the path the links are built from. `cursor` is optional and selects a page; leave
+it out or empty for the first one. `options` is optional; the values shown are the defaults.
 
 ### Response
 
 ```json
 {
+  "_links": {
+    "self": { "href": "/example.com/files" },
+    "next": { "href": "/example.com/files?cursor=a%2Bb%3D", "cursor": "a+b=" }
+  },
   "objects": [
-    {
-      "key": "example.com/.well-known/security.txt",
-      "size": 37,
-      "last_modified": "2026-01-01T00:00:00Z",
-      "content": "Contact: mailto:security@example.com\n"
-    }
+    { "name": "Example", "version": 2 }
   ]
 }
 ```
 
-The function fails, rather than returning a partial list, when:
+`next` is `null` on the last page. A page covers 100 S3 objects. Objects that do not contain
+valid JSON are discarded, so a page can hold fewer items, or none, while `next` is set.
+
+The function fails, rather than returning a partial page, when:
 
 - the prefix cannot be listed or an object cannot be read;
-- an object is not UTF-8 text;
-- the objects together exceed 5 MiB.
+- the objects on the page together exceed 5 MiB.
 
 ### Permissions
 

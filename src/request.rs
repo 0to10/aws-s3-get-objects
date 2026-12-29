@@ -4,6 +4,8 @@ use serde::Deserialize;
 pub struct Request {
     pub bucket: String,
     pub prefix: String,
+    pub path: String,
+    pub cursor: Option<String>,
     pub options: Option<Options>,
 }
 
