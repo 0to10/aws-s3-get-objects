@@ -221,15 +221,23 @@ resource "aws_iam_role_policy" "s3" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect    = "Allow"
-        Action    = "s3:ListBucket"
-        Resource  = "arn:aws:s3:::example-bucket"
-        Condition = { StringEquals = { "s3:prefix" = "some/prefix/path/" } }
+        Effect   = "Allow"
+        Action   = "s3:ListBucket"
+        Resource = "arn:aws:s3:::example-bucket"
+        Condition = {
+          StringEquals = {
+            "aws:ResourceAccount" = "123456789012"
+            "s3:prefix"           = "some/prefix/path/"
+          }
+        }
       },
       {
         Effect   = "Allow"
         Action   = "s3:GetObject"
         Resource = "arn:aws:s3:::example-bucket/some/prefix/path/*"
+        Condition = {
+          StringEquals = { "aws:ResourceAccount" = "123456789012" }
+        }
       },
     ]
   })
