@@ -30,17 +30,22 @@ pub async fn get_objects<S: ObjectStore>(
     request: Request,
 ) -> Result<Response, Error> {
     let options: Options = request.options.unwrap_or_default();
-    let resource_name: String = options.resource_name.unwrap_or_else(|| "objects".to_owned());
+    let resource_name: String = options
+        .resource_name
+        .unwrap_or_else(|| -> String { "objects".to_owned() });
     let omit_exact_prefix_match: bool = options.omit_exact_prefix_match.unwrap_or(true);
 
     // API Gateway passes an absent query parameter as an empty string.
-    let cursor: Option<&str> = request.cursor.as_deref().filter(|cursor: &&str| !cursor.is_empty());
+    let cursor: Option<&str> = request
+        .cursor
+        .as_deref()
+        .filter(|cursor: &&str| -> bool { !cursor.is_empty() });
 
     let mut page: Page = store
         .list(&request.bucket, &request.prefix, cursor, PAGE_SIZE)
         .await?;
 
-    (&mut page.objects).retain(|summary: &ObjectSummary| {
+    (&mut page.objects).retain(|summary: &ObjectSummary| -> bool {
         !(omit_exact_prefix_match && summary.key == request.prefix)
     });
 
@@ -59,7 +64,7 @@ pub async fn get_objects<S: ObjectStore>(
 }
 
 fn ensure_within_limit(summaries: &[ObjectSummary]) -> Result<(), Error> {
-    let total: i64 = summaries.iter().map(|summary: &ObjectSummary| {
+    let total: i64 = summaries.iter().map(|summary: &ObjectSummary| -> i64 {
         summary.size
     }).sum();
 
@@ -74,7 +79,7 @@ fn ensure_within_limit(summaries: &[ObjectSummary]) -> Result<(), Error> {
 fn parse_valid(contents: Vec<Vec<u8>>) -> Vec<Value> {
     contents
         .iter()
-        .filter_map(|content: &Vec<u8>| {
+        .filter_map(|content: &Vec<u8>| -> Option<Value> {
             serde_json::from_slice(content).ok()
         })
         .collect()
@@ -93,31 +98,31 @@ async fn read_all<S: ObjectStore>(
 
     loop {
         while reads.len() < MAX_PARALLEL_READS {
-            let Some((position, summary)): Option<(usize, ObjectSummary)> = pending.next() else {
+            let Some((position, summary)): Option<(usize, ObjectSummary)> = (&mut pending).next() else {
                 break;
             };
             let store: Arc<S> = Arc::clone(&store);
             let bucket: Arc<str> = Arc::clone(&bucket);
 
-            reads.spawn(async move {
+            (&mut reads).spawn(async move {
                 store
                     .read(&bucket, &summary.key)
                     .await
-                    .map(|content: Vec<u8>| (position, content))
+                    .map(|content: Vec<u8>| -> (usize, Vec<u8>) { (position, content) })
             });
         }
 
-        match reads.join_next().await {
-            Some(read) => contents.push(read??),
+        match (&mut reads).join_next().await {
+            Some(read) => (&mut contents).push(read??),
             None => break,
         }
     }
 
-    contents.sort_by_key(|(position, _): &(usize, Vec<u8>)| *position);
+    (&mut contents).sort_by_key(|(position, _): &(usize, Vec<u8>)| -> usize { *position });
 
     Ok(contents
         .into_iter()
-        .map(|(_, content): (usize, Vec<u8>)| content)
+        .map(|(_, content): (usize, Vec<u8>)| -> Vec<u8> { content })
         .collect())
 }
 

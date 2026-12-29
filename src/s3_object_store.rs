@@ -35,16 +35,18 @@ impl ObjectStore for S3ObjectStore {
             .max_keys(limit)
             .send()
             .await
-            .map_err(|e: SdkError<ListObjectsV2Error>| {
+            .map_err(|e: SdkError<ListObjectsV2Error>| -> Error {
                 logged(format!("cannot list objects under {prefix}"), e)
             })?;
 
         let objects: Vec<ObjectSummary> = response
             .contents()
             .iter()
-            .map(|object: &Object| ObjectSummary {
-                key: object.key().unwrap_or_default().to_owned(),
-                size: object.size().unwrap_or_default(),
+            .map(|object: &Object| -> ObjectSummary {
+                ObjectSummary {
+                    key: object.key().unwrap_or_default().to_owned(),
+                    size: object.size().unwrap_or_default(),
+                }
             })
             .collect();
 
@@ -62,13 +64,17 @@ impl ObjectStore for S3ObjectStore {
             .key(key)
             .send()
             .await
-            .map_err(|e: SdkError<GetObjectError>| logged(format!("cannot read object {key}"), e))?;
+            .map_err(|e: SdkError<GetObjectError>| -> Error {
+                logged(format!("cannot read object {key}"), e)
+            })?;
 
         let body: AggregatedBytes = object
             .body
             .collect()
             .await
-            .map_err(|e: ByteStreamError| logged(format!("cannot read object {key}"), e))?;
+            .map_err(|e: ByteStreamError| -> Error {
+                logged(format!("cannot read object {key}"), e)
+            })?;
 
         Ok(body.to_vec())
     }

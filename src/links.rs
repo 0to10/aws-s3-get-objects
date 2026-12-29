@@ -22,11 +22,16 @@ impl Links {
     pub fn new(path: &str, cursor: Option<&str>, next_cursor: Option<String>) -> Self {
         Self {
             current: Link {
-                href: cursor.map_or_else(|| path.to_owned(), |cursor: &str| href(path, cursor)),
+                href: cursor.map_or_else(
+                    || -> String { path.to_owned() },
+                    |cursor: &str| -> String { href(path, cursor) },
+                ),
             },
-            next: next_cursor.map(|cursor: String| NextLink {
-                href: href(path, &cursor),
-                cursor,
+            next: next_cursor.map(|cursor: String| -> NextLink {
+                NextLink {
+                    href: href(path, &cursor),
+                    cursor,
+                }
             }),
         }
     }
@@ -39,11 +44,13 @@ fn href(path: &str, cursor: &str) -> String {
 fn percent_encode(value: &str) -> String {
     value
         .bytes()
-        .map(|byte: u8| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                char::from(byte).to_string()
+        .map(|byte: u8| -> String {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    char::from(byte).to_string()
+                }
+                _ => format!("%{byte:02X}"),
             }
-            _ => format!("%{byte:02X}"),
         })
         .collect()
 }

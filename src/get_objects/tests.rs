@@ -45,12 +45,14 @@ impl ObjectStore for FakeStore {
                 .iter()
                 .skip(start)
                 .take(limit as usize)
-                .map(|object: &FakeObject| ObjectSummary {
-                    key: format!("{prefix}{}", object.name),
-                    size: object.size,
+                .map(|object: &FakeObject| -> ObjectSummary {
+                    ObjectSummary {
+                        key: format!("{prefix}{}", object.name),
+                        size: object.size,
+                    }
                 })
                 .collect(),
-            next_cursor: (end < self.objects.len()).then(|| end.to_string()),
+            next_cursor: (end < self.objects.len()).then(|| -> String { end.to_string() }),
         })
     }
 
@@ -58,7 +60,7 @@ impl ObjectStore for FakeStore {
         let object: &FakeObject = self
             .objects
             .iter()
-            .find(|object: &&FakeObject| key == format!("{PREFIX}{}", object.name))
+            .find(|object: &&FakeObject| -> bool { key == format!("{PREFIX}{}", object.name) })
             .ok_or("no such key")?;
 
         match object.body {
@@ -88,7 +90,11 @@ fn store(objects: Vec<FakeObject>) -> Arc<FakeStore> {
 }
 
 fn numbered(count: usize) -> Arc<FakeStore> {
-    store((0..count).map(|n: usize| object(&n.to_string(), Body::Bytes(b"{}"))).collect())
+    store(
+        (0..count)
+            .map(|n: usize| -> FakeObject { object(&n.to_string(), Body::Bytes(b"{}")) })
+            .collect(),
+    )
 }
 
 fn request() -> Request {
