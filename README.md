@@ -2,6 +2,30 @@
 
 A Lambda that returns the contents of the JSON objects under an S3 prefix, in pages.
 
+### Quick start
+
+Compile the binary, after installing the [build dependencies](#build):
+
+```shell
+git clone https://git.example.com/aws-s3-get-objects.git
+cd aws-s3-get-objects
+cargo zigbuild --release --target x86_64-unknown-linux-musl
+```
+
+Then add the module to your Terraform project. The binary is not part of the repository, so
+`binary_path` points to the clone you compiled:
+
+```hcl
+module "s3_get_objects" {
+  source = "git::https://git.example.com/aws-s3-get-objects.git"
+
+  binary_path = "../aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
+}
+```
+
+The function still needs permission to read your bucket, and API Gateway to invoke the
+function; see [Use in API Gateway](#use-in-api-gateway) for a complete example.
+
 ### Request
 
 ```json
