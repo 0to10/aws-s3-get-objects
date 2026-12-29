@@ -7,6 +7,7 @@ mod links;
 mod object_store;
 mod request;
 mod s3_object_store;
+mod stored_json;
 
 use std::sync::Arc;
 

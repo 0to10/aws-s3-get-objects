@@ -11,6 +11,7 @@ use crate::error::GetObjectsError;
 use crate::links::Links;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
 use crate::request::{Options, Request};
+use crate::stored_json;
 
 const DEFAULT_PAGE_SIZE: i32 = 100;
 const MAX_PAGE_SIZE: i32 = 200;
@@ -110,7 +111,7 @@ async fn fill_page<S: ObjectStore>(
 
         let contents: Vec<Vec<u8>> = read_all(Arc::clone(&store), bucket, page.objects).await?;
 
-        (&mut items).extend(parse_valid(contents));
+        (&mut items).extend(contents.into_iter().filter_map(stored_json::parse));
         next_cursor = page.next_cursor;
 
         if next_cursor.is_none() || items.len() == page_size as usize {
@@ -136,19 +137,6 @@ fn total_size(summaries: &[ObjectSummary]) -> i64 {
         .iter()
         .map(|summary: &ObjectSummary| -> i64 { summary.size })
         .sum()
-}
-
-/// Discards contents that are not valid JSON.
-///
-/// The text itself is checked and kept: building the values it describes could take many
-/// times its size in memory.
-fn parse_valid(contents: Vec<Vec<u8>>) -> Vec<Box<RawValue>> {
-    contents
-        .into_iter()
-        .filter_map(|content: Vec<u8>| -> Option<Box<RawValue>> {
-            RawValue::from_string(String::from_utf8(content).ok()?).ok()
-        })
-        .collect()
 }
 
 /// Reads in parallel and returns the contents in the order the objects were listed.
