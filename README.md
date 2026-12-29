@@ -28,7 +28,7 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 
 #### Options
 
-All options are optional.
+All parameters of the Options object are optional.
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
