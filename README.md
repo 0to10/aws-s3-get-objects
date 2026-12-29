@@ -20,7 +20,7 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 
 `path` is the path the links are built from. `cursor` is optional and selects a page; leave
 it out or empty for the first one. `options` is optional; the values shown are the defaults.
-`page_size` is the number of S3 objects a page covers, from 1 to 200.
+`page_size` is the maximum number of items on a page, from 1 to 200.
 
 ### Response
 
@@ -36,14 +36,18 @@ it out or empty for the first one. `options` is optional; the values shown are t
 }
 ```
 
-`next` is `null` on the last page. Objects that do not contain
-valid JSON are discarded, so a page can hold fewer items, or none, while `next` is set.
+`next` is `null` on the last page. Objects that do not contain valid JSON are discarded. The
+function lists and reads further objects to fill the page, in at most 3 rounds, and then
+returns what it has. A page can therefore still hold fewer items, or none, while `next` is set.
+
+The objects read for one page may total 5 MiB. A later round that would exceed that is left
+to the next page.
 
 The function fails, rather than returning a partial page, when:
 
 - `page_size` is outside 1 to 200;
 - the prefix cannot be listed or an object cannot be read;
-- the objects on the page together exceed 5 MiB.
+- the objects in the first round together exceed 5 MiB.
 
 ### Permissions
 

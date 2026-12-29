@@ -14,6 +14,7 @@ use crate::request::{Options, Request};
 
 const DEFAULT_PAGE_SIZE: i32 = 100;
 const MAX_PAGE_SIZE: i32 = 200;
+const MAX_ROUNDS: usize = 3;
 /// Lambda caps a response at 6 MB; the margin leaves room for the links and JSON escaping.
 const MAX_TOTAL_BYTES: i64 = 5 * 1024 * 1024;
 const MAX_PARALLEL_READS: usize = 16;
@@ -24,6 +25,11 @@ pub struct Response {
     resources: HashMap<String, Vec<Value>>,
     #[serde(rename = "_links")]
     links: Links,
+}
+
+struct FilledPage {
+    items: Vec<Value>,
+    next_cursor: Option<String>,
 }
 
 pub async fn get_objects<S: ObjectStore>(
@@ -45,26 +51,72 @@ pub async fn get_objects<S: ObjectStore>(
         .as_deref()
         .filter(|cursor: &&str| -> bool { !cursor.is_empty() });
 
-    let mut page: Page = store
-        .list(&request.bucket, &request.prefix, cursor, page_size)
-        .await?;
-
-    (&mut page.objects).retain(|summary: &ObjectSummary| -> bool {
-        !(omit_exact_prefix_match && summary.key == request.prefix)
-    });
-
-    ensure_within_limit(&page.objects)?;
-
-    let links: Links = Links::new(&request.path, cursor, page.next_cursor);
-    let contents: Vec<Vec<u8>> = read_all(store, request.bucket, page.objects).await?;
+    let page: FilledPage = fill_page(
+        store,
+        &request.bucket,
+        &request.prefix,
+        cursor,
+        page_size,
+        omit_exact_prefix_match,
+    )
+    .await?;
 
     Ok(Response {
-        resources: HashMap::from([(
-            resource_name,
-            parse_valid(contents))
-        ]),
-        links,
+        resources: HashMap::from([(resource_name, page.items)]),
+        links: Links::new(&request.path, cursor, page.next_cursor),
     })
+}
+
+/// Lists and reads until the page is full, the objects run out or the rounds are used up.
+///
+/// Each round lists only as many objects as are still missing, so the page always ends
+/// where a listing ends and the store's own cursor continues from there.
+async fn fill_page<S: ObjectStore>(
+    store: Arc<S>,
+    bucket: &str,
+    prefix: &str,
+    cursor: Option<&str>,
+    page_size: i32,
+    omit_exact_prefix_match: bool,
+) -> Result<FilledPage, Error> {
+    let mut items: Vec<Value> = Vec::new();
+    let mut next_cursor: Option<String> = cursor.map(str::to_owned);
+    let mut total_bytes: i64 = 0;
+
+    for round in 1..=MAX_ROUNDS {
+        let missing: i32 = page_size - items.len() as i32;
+        let mut page: Page = store
+            .list(bucket, prefix, next_cursor.as_deref(), missing)
+            .await?;
+
+        (&mut page.objects).retain(|summary: &ObjectSummary| -> bool {
+            !(omit_exact_prefix_match && summary.key == prefix)
+        });
+
+        total_bytes += total_size(&page.objects);
+
+        if total_bytes > MAX_TOTAL_BYTES {
+            if round == 1 {
+                return Err(
+                    format!("total size of {total_bytes} bytes exceeds {MAX_TOTAL_BYTES}").into(),
+                );
+            }
+
+            // The cursor still points at this round, so the next page starts with it.
+            break;
+        }
+
+        let contents: Vec<Vec<u8>> = read_all(Arc::clone(&store), bucket, page.objects).await?;
+
+        (&mut items).extend(parse_valid(contents));
+        next_cursor = page.next_cursor;
+
+        if next_cursor.is_none() || items.len() == page_size as usize {
+            break;
+        }
+    }
+
+    Ok(FilledPage { items, next_cursor })
 }
 
 fn ensure_valid_page_size(page_size: i32) -> Result<(), Error> {
@@ -75,16 +127,11 @@ fn ensure_valid_page_size(page_size: i32) -> Result<(), Error> {
     Ok(())
 }
 
-fn ensure_within_limit(summaries: &[ObjectSummary]) -> Result<(), Error> {
-    let total: i64 = summaries.iter().map(|summary: &ObjectSummary| -> i64 {
-        summary.size
-    }).sum();
-
-    if total > MAX_TOTAL_BYTES {
-        return Err(format!("total size of {total} bytes exceeds {MAX_TOTAL_BYTES}").into());
-    }
-
-    Ok(())
+fn total_size(summaries: &[ObjectSummary]) -> i64 {
+    summaries
+        .iter()
+        .map(|summary: &ObjectSummary| -> i64 { summary.size })
+        .sum()
 }
 
 /// Discards contents that are not valid JSON.
@@ -100,7 +147,7 @@ fn parse_valid(contents: Vec<Vec<u8>>) -> Vec<Value> {
 /// Reads in parallel and returns the contents in the order the objects were listed.
 async fn read_all<S: ObjectStore>(
     store: Arc<S>,
-    bucket: String,
+    bucket: &str,
     summaries: Vec<ObjectSummary>,
 ) -> Result<Vec<Vec<u8>>, Error> {
     let bucket: Arc<str> = bucket.into();

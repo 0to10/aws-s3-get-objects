@@ -248,6 +248,51 @@ async fn names_the_list_after_the_requested_resource() {
 }
 
 #[tokio::test]
+async fn fills_the_page_after_discarding_objects() {
+    let store: Arc<FakeStore> = store(vec![
+        object("a", Body::Bytes(b"invalid")),
+        object("b", Body::Bytes(b"{\"n\":1}")),
+        object("c", Body::Bytes(b"{\"n\":2}")),
+        object("d", Body::Bytes(b"{\"n\":3}")),
+    ]);
+
+    let response: Value = respond(store, sized(2)).await;
+
+    assert_eq!(response["objects"], json!([{ "n": 1 }, { "n": 2 }]));
+    assert_eq!(response["_links"]["next"]["cursor"], json!("3"));
+}
+
+#[tokio::test]
+async fn returns_what_it_has_after_3_rounds() {
+    let store: Arc<FakeStore> = store(vec![
+        object("a", Body::Bytes(b"{\"n\":1}")),
+        object("b", Body::Bytes(b"invalid")),
+        object("c", Body::Bytes(b"invalid")),
+        object("d", Body::Bytes(b"invalid")),
+        object("e", Body::Bytes(b"{\"n\":2}")),
+    ]);
+
+    let response: Value = respond(store, sized(2)).await;
+
+    assert_eq!(response["objects"], json!([{ "n": 1 }]));
+    assert_eq!(response["_links"]["next"]["cursor"], json!("4"));
+}
+
+#[tokio::test]
+async fn leaves_a_later_round_over_the_size_limit_to_the_next_page() {
+    let store: Arc<FakeStore> = store(vec![
+        object("a", Body::Bytes(b"invalid")),
+        object("b", Body::Bytes(b"{\"n\":1}")),
+        FakeObject { size: MAX_TOTAL_BYTES, ..object("c", Body::Bytes(b"{\"n\":2}")) },
+    ]);
+
+    let response: Value = respond(store, sized(2)).await;
+
+    assert_eq!(response["objects"], json!([{ "n": 1 }]));
+    assert_eq!(response["_links"]["next"]["cursor"], json!("2"));
+}
+
+#[tokio::test]
 async fn rejects_a_page_over_the_size_limit() {
     let half: i64 = MAX_TOTAL_BYTES / 2 + 1;
     let store: Arc<FakeStore> = store(vec![
