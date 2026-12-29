@@ -18,7 +18,11 @@ impl TryFrom<&RawValue> for Request {
 
     fn try_from(payload: &RawValue) -> Result<Self, Self::Error> {
         serde_json::from_str(payload.get()).map_err(|e: serde_json::Error| -> GetObjectsError {
-            GetObjectsError::InvalidRequest(format!("invalid request: {e}"))
+            eprintln!("cannot parse the request: {e}");
+
+            GetObjectsError::InvalidRequest(
+                "invalid request: a parameter is missing or has the wrong type".to_owned(),
+            )
         })
     }
 }
@@ -56,6 +60,9 @@ mod tests {
         let error: Diagnostic = error.into();
 
         assert_eq!(error.error_type, "InvalidRequest");
-        assert!(error.error_message.contains("path"), "{}", error.error_message);
+        assert_eq!(
+            error.error_message,
+            "invalid request: a parameter is missing or has the wrong type"
+        );
     }
 }

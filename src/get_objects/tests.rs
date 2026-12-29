@@ -1,5 +1,5 @@
 use lambda_runtime::Diagnostic;
-use serde_json::{json, to_value};
+use serde_json::{json, to_value, Value};
 
 use super::*;
 use crate::object_store::Page;
@@ -57,7 +57,7 @@ impl ObjectStore for FakeStore {
         })
     }
 
-    async fn read(&self, _bucket: &str, key: &str) -> Result<Vec<u8>, GetObjectsError> {
+    async fn read(&self, _bucket: &str, key: &str, _max_bytes: i64) -> Result<Vec<u8>, GetObjectsError> {
         let object: &FakeObject = self
             .objects
             .iter()
@@ -148,6 +148,17 @@ async fn writes_the_list_then_the_links_then_the_count() {
         serde_json::to_string(&response).unwrap(),
         r#"{"objects":[],"_links":{"self":{"href":"/files"},"next":null},"count":0}"#
     );
+}
+
+#[tokio::test]
+async fn returns_contents_exactly_as_stored() {
+    let store: Arc<FakeStore> = store(vec![object("a", Body::Bytes(br#"{"b": 1.10, "a": 1E2}"#))]);
+
+    let response: Response = get_objects(store, request()).await.unwrap();
+
+    assert!(serde_json::to_string(&response)
+        .unwrap()
+        .starts_with(r#"{"objects":[{"b": 1.10, "a": 1E2}]"#));
 }
 
 #[tokio::test]

@@ -21,5 +21,11 @@ pub trait ObjectStore: Send + Sync + 'static {
         limit: i32,
     ) -> impl Future<Output = Result<Page, GetObjectsError>> + Send;
 
-    fn read(&self, bucket: &str, key: &str) -> impl Future<Output = Result<Vec<u8>, GetObjectsError>> + Send;
+    /// Fails, without loading the content, when the object is larger than `max_bytes`.
+    fn read(
+        &self,
+        bucket: &str,
+        key: &str,
+        max_bytes: i64,
+    ) -> impl Future<Output = Result<Vec<u8>, GetObjectsError>> + Send;
 }

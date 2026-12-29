@@ -8,6 +8,8 @@ use aws_sdk_s3::Client;
 use crate::error::GetObjectsError;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
 
+const UNAVAILABLE: &str = "the objects could not be listed or read";
+
 pub struct S3ObjectStore {
     client: Client,
 }
@@ -36,7 +38,7 @@ impl ObjectStore for S3ObjectStore {
             .send()
             .await
             .map_err(|e: SdkError<ListObjectsV2Error>| -> GetObjectsError {
-                logged(format!("cannot list objects under {prefix}"), e)
+                unavailable(&format!("cannot list objects under {prefix}"), e)
             })?;
 
         let objects: Vec<ObjectSummary> = response
@@ -56,7 +58,12 @@ impl ObjectStore for S3ObjectStore {
         })
     }
 
-    async fn read(&self, bucket: &str, key: &str) -> Result<Vec<u8>, GetObjectsError> {
+    async fn read(
+        &self,
+        bucket: &str,
+        key: &str,
+        max_bytes: i64,
+    ) -> Result<Vec<u8>, GetObjectsError> {
         let object: GetObjectOutput = self
             .client
             .get_object()
@@ -65,25 +72,30 @@ impl ObjectStore for S3ObjectStore {
             .send()
             .await
             .map_err(|e: SdkError<GetObjectError>| -> GetObjectsError {
-                logged(format!("cannot read object {key}"), e)
+                unavailable(&format!("cannot read object {key}"), e)
             })?;
+
+        if object.content_length().unwrap_or(i64::MAX) > max_bytes {
+            eprintln!("object {key} grew after it was listed");
+
+            return Err(GetObjectsError::ObjectsUnavailable(UNAVAILABLE.to_owned()));
+        }
 
         let body: AggregatedBytes = object
             .body
             .collect()
             .await
             .map_err(|e: ByteStreamError| -> GetObjectsError {
-                logged(format!("cannot read object {key}"), e)
+                unavailable(&format!("cannot read object {key}"), e)
             })?;
 
         Ok(body.to_vec())
     }
 }
 
-/// Logs the full cause and returns only the message, because the returned error
-/// reaches the caller of the function.
-fn logged(message: String, cause: impl std::error::Error) -> GetObjectsError {
-    eprintln!("{message}: {}", DisplayErrorContext(cause));
+/// Logs the details and returns an error without them, because it reaches the caller.
+fn unavailable(details: &str, cause: impl std::error::Error) -> GetObjectsError {
+    eprintln!("{details}: {}", DisplayErrorContext(cause));
 
-    GetObjectsError::ObjectsUnavailable(message)
+    GetObjectsError::ObjectsUnavailable(UNAVAILABLE.to_owned())
 }

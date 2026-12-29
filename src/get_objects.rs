@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::vec::IntoIter;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::value::RawValue;
 use tokio::task::{JoinError, JoinSet};
 
 use crate::error::GetObjectsError;
@@ -22,14 +22,14 @@ const MAX_PARALLEL_READS: usize = 16;
 #[derive(Serialize)]
 pub struct Response {
     #[serde(flatten)]
-    resources: HashMap<String, Vec<Value>>,
+    resources: HashMap<String, Vec<Box<RawValue>>>,
     #[serde(rename = "_links")]
     links: Links,
     count: usize,
 }
 
 struct FilledPage {
-    items: Vec<Value>,
+    items: Vec<Box<RawValue>>,
     next_cursor: Option<String>,
 }
 
@@ -81,7 +81,7 @@ async fn fill_page<S: ObjectStore>(
     page_size: i32,
     omit_exact_prefix_match: bool,
 ) -> Result<FilledPage, GetObjectsError> {
-    let mut items: Vec<Value> = Vec::new();
+    let mut items: Vec<Box<RawValue>> = Vec::new();
     let mut next_cursor: Option<String> = cursor.map(str::to_owned);
     let mut total_bytes: i64 = 0;
 
@@ -100,7 +100,7 @@ async fn fill_page<S: ObjectStore>(
         if total_bytes > MAX_TOTAL_BYTES {
             if round == 1 {
                 return Err(GetObjectsError::PageTooLarge(format!(
-                    "total size of {total_bytes} bytes exceeds {MAX_TOTAL_BYTES}"
+                    "the page exceeds the maximum of {MAX_TOTAL_BYTES} bytes"
                 )));
             }
 
@@ -139,11 +139,14 @@ fn total_size(summaries: &[ObjectSummary]) -> i64 {
 }
 
 /// Discards contents that are not valid JSON.
-fn parse_valid(contents: Vec<Vec<u8>>) -> Vec<Value> {
+///
+/// The text itself is checked and kept: building the values it describes could take many
+/// times its size in memory.
+fn parse_valid(contents: Vec<Vec<u8>>) -> Vec<Box<RawValue>> {
     contents
-        .iter()
-        .filter_map(|content: &Vec<u8>| -> Option<Value> {
-            serde_json::from_slice(content).ok()
+        .into_iter()
+        .filter_map(|content: Vec<u8>| -> Option<Box<RawValue>> {
+            RawValue::from_string(String::from_utf8(content).ok()?).ok()
         })
         .collect()
 }
@@ -169,7 +172,7 @@ async fn read_all<S: ObjectStore>(
 
             (&mut reads).spawn(async move {
                 store
-                    .read(&bucket, &summary.key)
+                    .read(&bucket, &summary.key, summary.size)
                     .await
                     .map(|content: Vec<u8>| -> (usize, Vec<u8>) { (position, content) })
             });
@@ -190,7 +193,7 @@ async fn read_all<S: ObjectStore>(
 }
 
 fn incomplete(_: JoinError) -> GetObjectsError {
-    GetObjectsError::ObjectsUnavailable("reading the objects did not complete".to_owned())
+    GetObjectsError::ObjectsUnavailable("the objects could not be listed or read".to_owned())
 }
 
 #[cfg(test)]
