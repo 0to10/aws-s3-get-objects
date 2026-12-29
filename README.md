@@ -18,13 +18,13 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 }
 ```
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `bucket` | string | yes | | Bucket to read from |
-| `prefix` | string | yes | | Prefix the objects are listed under |
-| `path` | string | yes | | Path the links are built from |
-| `cursor` | string | no | first page | Selects a page; empty means the first page |
-| `options` | object | no | | See [Options](#options) |
+| Parameter | Type | Required | Description |
+|---|---|---|---|
+| `bucket` | string | yes | Bucket to read from |
+| `prefix` | string | yes | Prefix the objects are listed under |
+| `path` | string | yes | Path the links are built from |
+| `cursor` | string | no | Selects a page; leave it out or empty for the first page |
+| `options` | object | no | See [Options](#options) |
 
 #### Options
 
