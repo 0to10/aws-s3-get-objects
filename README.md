@@ -12,14 +12,13 @@ cd aws-s3-get-objects
 cargo zigbuild --release --target x86_64-unknown-linux-musl
 ```
 
-Then add the module to your Terraform project. The binary is not part of the repository, so
-`binary_path` points to the clone you compiled:
+Then add the module to your Terraform project, with the path to your clone:
 
 ```hcl
 module "s3_get_objects" {
-  source = "git::https://git.example.com/aws-s3-get-objects.git"
+  source = "/path/to/aws-s3-get-objects"
 
-  binary_path = "../aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
+  binary_path = "/path/to/aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
 }
 ```
 
