@@ -28,11 +28,11 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 
 #### Options
 
-| Parameter | Type | Required | Default | Description |
-|---|---|---|---|---|
-| `resource_name` | string | no | `"objects"` | Name of the list in the response |
-| `omit_exact_prefix_match` | boolean | no | `true` | Leaves out an object whose key equals the prefix |
-| `page_size` | integer | no | `100` | Maximum number of items on a page, from 1 to 200 |
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `resource_name` | string | `"objects"` | Name of the list in the response |
+| `omit_exact_prefix_match` | boolean | `true` | Leaves out an object whose key equals the prefix |
+| `page_size` | integer | `100` | Maximum number of items on a page, from 1 to 200 |
 
 ### Response
 
