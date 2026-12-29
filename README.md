@@ -18,6 +18,8 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 }
 ```
 
+#### Request parameters
+
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `bucket` | string | yes | Bucket to read from |
@@ -50,6 +52,8 @@ All parameters of the Options object are optional.
   "count": 1
 }
 ```
+
+#### Response parameters
 
 | Parameter | Type | Nullable | Description |
 |---|---|---|---|
