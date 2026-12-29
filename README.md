@@ -80,16 +80,20 @@ to the next page.
 - `s3:ListBucket` on the bucket
 - `s3:GetObject` on the objects
 
+### Build
+
+```shell
+# Install dependencies
+pip3 install ziglang
+cargo install cargo-zigbuild
+rustup target add x86_64-unknown-linux-musl
+
+# Build
+cargo zigbuild --release --target x86_64-unknown-linux-musl
+```
+
 ### Test
 
 ```shell
 cargo test
-```
-
-### Build
-
-Requires `ziglang`, `cargo-zigbuild` and the `x86_64-unknown-linux-musl` target.
-
-```shell
-cargo zigbuild --release --target x86_64-unknown-linux-musl
 ```
