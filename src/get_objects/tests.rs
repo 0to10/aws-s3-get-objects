@@ -127,6 +127,16 @@ async fn returns_parsed_contents_with_links() {
 }
 
 #[tokio::test]
+async fn writes_the_links_after_the_list() {
+    let response = get_objects(store(vec![]), request()).await.unwrap();
+
+    assert_eq!(
+        serde_json::to_string(&response).unwrap(),
+        r#"{"objects":[],"_links":{"self":{"href":"/files"},"next":null}}"#
+    );
+}
+
+#[tokio::test]
 async fn discards_objects_without_valid_json() {
     let store = store(vec![
         object("empty", Body::Bytes(b"")),

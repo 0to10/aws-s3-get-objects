@@ -17,10 +17,10 @@ const MAX_PARALLEL_READS: usize = 16;
 
 #[derive(Serialize)]
 pub struct Response {
-    #[serde(rename = "_links")]
-    links: Links,
     #[serde(flatten)]
     resources: HashMap<String, Vec<Value>>,
+    #[serde(rename = "_links")]
+    links: Links,
 }
 
 pub async fn get_objects<S: ObjectStore>(
@@ -45,8 +45,8 @@ pub async fn get_objects<S: ObjectStore>(
     let contents = read_all(store, request.bucket, page.objects).await?;
 
     Ok(Response {
-        links,
         resources: HashMap::from([(resource_name, parse_valid(contents))]),
+        links,
     })
 }
 
