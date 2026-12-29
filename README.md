@@ -18,9 +18,16 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 }
 ```
 
-`path` is the path the links are built from. `cursor` is optional and selects a page; leave
-it out or empty for the first one. `options` is optional; the values shown are the defaults.
-`page_size` is the maximum number of items on a page, from 1 to 200.
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `bucket` | string | yes | | Bucket to read from |
+| `prefix` | string | yes | | Prefix the objects are listed under |
+| `path` | string | yes | | Path the links are built from |
+| `cursor` | string | no | first page | Selects a page; empty means the first page |
+| `options` | object | no | see below | |
+| `options.resource_name` | string | no | `"objects"` | Name of the list in the response |
+| `options.omit_exact_prefix_match` | boolean | no | `true` | Leaves out an object whose key equals the prefix |
+| `options.page_size` | integer | no | `100` | Maximum number of items on a page, from 1 to 200 |
 
 ### Response
 
@@ -37,7 +44,14 @@ it out or empty for the first one. `options` is optional; the values shown are t
 }
 ```
 
-`count` is the number of items on this page. `next` is `null` on the last page.
+| Parameter | Type | Nullable | Description |
+|---|---|---|---|
+| `objects` | array | no | Parsed contents of the objects; named by `options.resource_name` |
+| `_links.self.href` | string | no | Path of this page |
+| `_links.next` | object | yes | `null` on the last page |
+| `_links.next.href` | string | no | Path of the next page, with the cursor URL-encoded |
+| `_links.next.cursor` | string | no | Cursor of the next page, not encoded |
+| `count` | integer | no | Number of items on this page |
 
 Objects that do not contain valid JSON are discarded. The function lists and reads further
 objects to fill the page, in at most 3 rounds, and then returns what it has. A page can
