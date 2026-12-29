@@ -72,12 +72,12 @@ The function fails, rather than returning a partial page, when:
 
 ### Known limitations
 
-Objects that do not contain valid JSON are discarded. The function lists and reads further
-objects to fill the page, in at most 3 rounds, and then returns what it has. A page can
-therefore still hold fewer items, or none, while `next` is set.
-
-The objects read for one page may total 5 MiB. A later round that would exceed that is left
-to the next page.
+- Only objects that contain valid JSON can be returned; others are left out without notice.
+- A page is not guaranteed to be full. The function lists and reads objects in at most
+  3 rounds, so a page can hold fewer items than `page_size`, or none, while `next`
+  is set.
+- A page cannot cover more than 5 MiB of objects, including those left out. It ends early when
+  a second or third round would exceed that.
 
 ### Permissions
 
