@@ -6,7 +6,8 @@ license = "MIT"
 
 [dependencies]
 aws-config = "1"
-aws-sdk-s3 = "1"
+# The defaults without "rustls", which adds an outdated TLS stack next to the current one.
+aws-sdk-s3 = { version = "1", default-features = false, features = ["default-https-client", "rt-tokio", "sigv4a"] }
 lambda_runtime = "0.14.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
