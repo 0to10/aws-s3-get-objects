@@ -13,4 +13,5 @@ pub struct Request {
 pub struct Options {
     pub resource_name: Option<String>,
     pub omit_exact_prefix_match: Option<bool>,
+    pub page_size: Option<i32>,
 }

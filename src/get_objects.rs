@@ -12,7 +12,8 @@ use crate::links::Links;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
 use crate::request::{Options, Request};
 
-const PAGE_SIZE: i32 = 100;
+const DEFAULT_PAGE_SIZE: i32 = 100;
+const MAX_PAGE_SIZE: i32 = 200;
 /// Lambda caps a response at 6 MB; the margin leaves room for the links and JSON escaping.
 const MAX_TOTAL_BYTES: i64 = 5 * 1024 * 1024;
 const MAX_PARALLEL_READS: usize = 16;
@@ -34,6 +35,9 @@ pub async fn get_objects<S: ObjectStore>(
         .resource_name
         .unwrap_or_else(|| -> String { "objects".to_owned() });
     let omit_exact_prefix_match: bool = options.omit_exact_prefix_match.unwrap_or(true);
+    let page_size: i32 = options.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+
+    ensure_valid_page_size(page_size)?;
 
     // API Gateway passes an absent query parameter as an empty string.
     let cursor: Option<&str> = request
@@ -42,7 +46,7 @@ pub async fn get_objects<S: ObjectStore>(
         .filter(|cursor: &&str| -> bool { !cursor.is_empty() });
 
     let mut page: Page = store
-        .list(&request.bucket, &request.prefix, cursor, PAGE_SIZE)
+        .list(&request.bucket, &request.prefix, cursor, page_size)
         .await?;
 
     (&mut page.objects).retain(|summary: &ObjectSummary| -> bool {
@@ -61,6 +65,14 @@ pub async fn get_objects<S: ObjectStore>(
         ]),
         links,
     })
+}
+
+fn ensure_valid_page_size(page_size: i32) -> Result<(), Error> {
+    if !(1..=MAX_PAGE_SIZE).contains(&page_size) {
+        return Err(format!("page_size {page_size} is not between 1 and {MAX_PAGE_SIZE}").into());
+    }
+
+    Ok(())
 }
 
 fn ensure_within_limit(summaries: &[ObjectSummary]) -> Result<(), Error> {

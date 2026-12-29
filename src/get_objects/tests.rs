@@ -111,8 +111,14 @@ async fn respond(store: Arc<FakeStore>, request: Request) -> Value {
     to_value(get_objects(store, request).await.unwrap()).unwrap()
 }
 
-async fn fail(store: Arc<FakeStore>) -> String {
-    get_objects(store, request()).await.err().expect("should fail").to_string()
+fn sized(page_size: i32) -> Request {
+    let options: Options = Options { page_size: Some(page_size), ..Options::default() };
+
+    Request { options: Some(options), ..request() }
+}
+
+async fn fail(store: Arc<FakeStore>, request: Request) -> String {
+    get_objects(store, request).await.err().expect("should fail").to_string()
 }
 
 fn count(response: &Value) -> Option<usize> {
@@ -178,6 +184,23 @@ async fn first_page_holds_100_objects_and_links_to_the_next() {
 }
 
 #[tokio::test]
+async fn page_size_can_be_set_up_to_200() {
+    let response: Value = respond(numbered(201), sized(200)).await;
+
+    assert_eq!(count(&response), Some(200));
+    assert_eq!(response["_links"]["next"]["cursor"], json!("200"));
+}
+
+#[tokio::test]
+async fn rejects_a_page_size_outside_1_to_200() {
+    for page_size in [-1, 0, 201] {
+        let error: String = fail(numbered(1), sized(page_size)).await;
+
+        assert!(error.contains("page_size"), "{error}");
+    }
+}
+
+#[tokio::test]
 async fn cursor_selects_the_next_page() {
     let request: Request = Request { cursor: Some("100".to_owned()), ..request() };
 
@@ -232,19 +255,19 @@ async fn rejects_a_page_over_the_size_limit() {
         FakeObject { size: half, ..object("b", Body::Bytes(b"{}")) },
     ]);
 
-    assert!(fail(store).await.contains("exceeds"));
+    assert!(fail(store, request()).await.contains("exceeds"));
 }
 
 #[tokio::test]
 async fn fails_when_an_object_cannot_be_read() {
     let store: Arc<FakeStore> = store(vec![object("a", Body::Bytes(b"{}")), object("b", Body::Unreadable)]);
 
-    assert!(fail(store).await.contains("cannot read"));
+    assert!(fail(store, request()).await.contains("cannot read"));
 }
 
 #[tokio::test]
 async fn fails_when_listing_fails() {
     let store: Arc<FakeStore> = Arc::new(FakeStore { objects: vec![], listable: false });
 
-    assert!(fail(store).await.contains("cannot list"));
+    assert!(fail(store, request()).await.contains("cannot list"));
 }
