@@ -1,4 +1,4 @@
-# aws-s3-get-objects
+# AWS S3 GetObjects
 
 A Lambda that returns the contents of the JSON objects under an S3 prefix, in pages.
 
@@ -7,8 +7,8 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 ```json
 {
   "bucket": "example-bucket",
-  "prefix": "example.com/files/",
-  "path": "/example.com/files",
+  "prefix": "some/prefix/path/",
+  "path": "/important/files",
   "cursor": "",
   "options": {
     "resource_name": "objects",
@@ -24,13 +24,13 @@ it out or empty for the first one. `options` is optional; the values shown are t
 
 ```json
 {
-  "_links": {
-    "self": { "href": "/example.com/files" },
-    "next": { "href": "/example.com/files?cursor=a%2Bb%3D", "cursor": "a+b=" }
-  },
   "objects": [
     { "name": "Example", "version": 2 }
-  ]
+  ],
+  "_links": {
+    "self": { "href": "/important/files" },
+    "next": { "href": "/important/files?cursor=a%2Bb%3D", "cursor": "a+b=" }
+  }
 }
 ```
 
