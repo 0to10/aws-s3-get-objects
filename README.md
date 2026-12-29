@@ -70,6 +70,27 @@ The function fails, rather than returning a partial page, when:
 - the prefix cannot be listed or an object cannot be read;
 - the objects in the first round together exceed 5 MiB.
 
+### Response (errors)
+
+```json
+{
+  "errorType": "alloc::boxed::Box<dyn core::error::Error + core::marker::Send + core::marker::Sync>",
+  "errorMessage": "page_size 201 is not between 1 and 200"
+}
+```
+
+#### Response codes
+
+The function does not set these codes itself. Apart from 504, API Gateway returns 200 for every
+error until integration responses map `errorMessage` to a code. The recommended mapping is:
+
+| Code | Reason |
+|---|---|
+| 200 | The page was returned, even if it holds no items |
+| 400 | The request is invalid: a parameter is missing, has the wrong type or is out of range |
+| 500 | The objects could not be listed or read, or the first round exceeds 5 MiB |
+| 504 | The function did not finish within the integration timeout |
+
 ### Known limitations
 
 - Only objects that contain valid JSON can be returned; others are left out without notice.
