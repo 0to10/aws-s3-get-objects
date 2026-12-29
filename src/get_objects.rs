@@ -25,6 +25,7 @@ pub struct Response {
     resources: HashMap<String, Vec<Value>>,
     #[serde(rename = "_links")]
     links: Links,
+    count: usize,
 }
 
 struct FilledPage {
@@ -62,6 +63,7 @@ pub async fn get_objects<S: ObjectStore>(
     .await?;
 
     Ok(Response {
+        count: page.items.len(),
         resources: HashMap::from([(resource_name, page.items)]),
         links: Links::new(&request.path, cursor, page.next_cursor),
     })

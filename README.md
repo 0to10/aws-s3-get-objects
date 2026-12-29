@@ -32,13 +32,16 @@ it out or empty for the first one. `options` is optional; the values shown are t
   "_links": {
     "self": { "href": "/important/files" },
     "next": { "href": "/important/files?cursor=a%2Bb%3D", "cursor": "a+b=" }
-  }
+  },
+  "count": 1
 }
 ```
 
-`next` is `null` on the last page. Objects that do not contain valid JSON are discarded. The
-function lists and reads further objects to fill the page, in at most 3 rounds, and then
-returns what it has. A page can therefore still hold fewer items, or none, while `next` is set.
+`count` is the number of items on this page. `next` is `null` on the last page.
+
+Objects that do not contain valid JSON are discarded. The function lists and reads further
+objects to fill the page, in at most 3 rounds, and then returns what it has. A page can
+therefore still hold fewer items, or none, while `next` is set.
 
 The objects read for one page may total 5 MiB. A later round that would exceed that is left
 to the next page.

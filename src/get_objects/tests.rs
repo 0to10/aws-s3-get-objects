@@ -133,18 +133,19 @@ async fn returns_parsed_contents_with_links() {
         respond(store, request()).await,
         json!({
             "_links": { "self": { "href": "/files" }, "next": null },
+            "count": 1,
             "objects": [{ "name": "Example" }]
         })
     );
 }
 
 #[tokio::test]
-async fn writes_the_links_after_the_list() {
+async fn writes_the_list_then_the_links_then_the_count() {
     let response: Response = get_objects(store(vec![]), request()).await.unwrap();
 
     assert_eq!(
         serde_json::to_string(&response).unwrap(),
-        r#"{"objects":[],"_links":{"self":{"href":"/files"},"next":null}}"#
+        r#"{"objects":[],"_links":{"self":{"href":"/files"},"next":null},"count":0}"#
     );
 }
 
@@ -157,7 +158,10 @@ async fn discards_objects_without_valid_json() {
         object("valid", Body::Bytes(b"{\"a\": 1}")),
     ]);
 
-    assert_eq!(respond(store, request()).await["objects"], json!([{ "a": 1 }]));
+    let response: Value = respond(store, request()).await;
+
+    assert_eq!(response["objects"], json!([{ "a": 1 }]));
+    assert_eq!(response["count"], json!(1));
 }
 
 #[tokio::test]
