@@ -24,10 +24,15 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 | `prefix` | string | yes | | Prefix the objects are listed under |
 | `path` | string | yes | | Path the links are built from |
 | `cursor` | string | no | first page | Selects a page; empty means the first page |
-| `options` | object | no | see below | |
-| `options.resource_name` | string | no | `"objects"` | Name of the list in the response |
-| `options.omit_exact_prefix_match` | boolean | no | `true` | Leaves out an object whose key equals the prefix |
-| `options.page_size` | integer | no | `100` | Maximum number of items on a page, from 1 to 200 |
+| `options` | object | no | | See [Options](#options) |
+
+#### Options
+
+| Parameter | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `resource_name` | string | no | `"objects"` | Name of the list in the response |
+| `omit_exact_prefix_match` | boolean | no | `true` | Leaves out an object whose key equals the prefix |
+| `page_size` | integer | no | `100` | Maximum number of items on a page, from 1 to 200 |
 
 ### Response
 
@@ -46,7 +51,7 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 
 | Parameter | Type | Nullable | Description |
 |---|---|---|---|
-| `objects` | array | no | Parsed contents of the objects; named by `options.resource_name` |
+| `objects` | array | no | Parsed contents of the objects; named by `resource_name` in [Options](#options) |
 | `_links.self.href` | string | no | Path of this page |
 | `_links.next` | object | yes | `null` on the last page |
 | `_links.next.href` | string | no | Path of the next page, with the cursor URL-encoded |
