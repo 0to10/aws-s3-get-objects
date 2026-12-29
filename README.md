@@ -9,6 +9,7 @@ Compile the binary, after installing the [build dependencies](#build):
 ```shell
 git clone https://git.example.com/aws-s3-get-objects.git
 cd aws-s3-get-objects
+
 cargo zigbuild --release --target x86_64-unknown-linux-musl
 ```
 
