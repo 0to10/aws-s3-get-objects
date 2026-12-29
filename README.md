@@ -30,7 +30,7 @@ A Lambda that returns the contents of the JSON objects under an S3 prefix, in pa
 
 All parameters of the Options object are optional.
 
-| Parameter | Type | Default | Description |
+| Option | Type | Default | Description |
 |---|---|---|---|
 | `resource_name` | string | `"objects"` | Name of the list in the response |
 | `omit_exact_prefix_match` | boolean | `true` | Leaves out an object whose key equals the prefix |
