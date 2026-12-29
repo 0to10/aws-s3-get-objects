@@ -117,6 +117,32 @@ error until integration responses map `errorMessage` to a code. The recommended 
 - A page cannot cover more than 5 MiB of objects, including those left out. It ends early when
   a second or third round would exceed that.
 
+### Security
+
+The function trusts its request and the objects it reads. The following is up to the
+implementer.
+
+**Only write valid JSON.** Have a mechanism in place that validates objects before they are
+written to the bucket, such as a check in the application or pipeline that uploads them. The
+function leaves out invalid objects without notice, so a broken object goes missing from the
+response rather than causing an error.
+
+**Keep objects small compared to the page size.** The objects listed for a page may total
+5 MiB, which is about 52 KB per object with a `page_size` of 100, and 26 KB with 200. When the
+first round exceeds that, or holds an object that cannot be read, such as an archived one, the
+request fails every time, and callers cannot page past it. Limit the size of the objects that
+are written, or lower `page_size`.
+
+**Hardcode `bucket` and `prefix`.** The function reads whatever the request names, as far as its
+role allows. Set both in the API Gateway template rather than taking them from the caller: a
+caller who controls part of the prefix can reach other folders, for instance with an encoded
+slash (`%2F`). Limit the role to the same bucket and prefix.
+
+**Sanitise every request parameter.** API Gateway inserts values into the request template as
+they are, so a quote in a value can add or replace parameters. Pass each value that comes from
+the caller, including `path` and `cursor`, through `$util.escapeJavaScript`, as the
+[example](#use-in-api-gateway) does.
+
 ### Permissions
 
 - `s3:ListBucket` on the bucket
@@ -175,7 +201,7 @@ part of the repository.
 
 #### Use in API Gateway
 
-This example serves the JSON files under `<domain>/.well-known/` at `/{domain}/files`.
+This example serves the JSON files under `some/prefix/path/` at `/important/files`.
 
 `main.tf`:
 
@@ -184,28 +210,26 @@ module "s3_get_objects" {
   source = "../aws-s3-get-objects"
 }
 
-data "aws_iam_policy_document" "s3" {
-  statement {
-    actions   = ["s3:ListBucket"]
-    resources = ["arn:aws:s3:::example-bucket"]
-
-    condition {
-      test     = "StringLike"
-      variable = "s3:prefix"
-      values   = ["*/.well-known/*"]
-    }
-  }
-
-  statement {
-    actions   = ["s3:GetObject"]
-    resources = ["arn:aws:s3:::example-bucket/*/.well-known/*"]
-  }
-}
-
 resource "aws_iam_role_policy" "s3" {
-  name   = "s3"
-  role   = module.s3_get_objects.role_name
-  policy = data.aws_iam_policy_document.s3.json
+  name = "s3"
+  role = module.s3_get_objects.role_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect    = "Allow"
+        Action    = "s3:ListBucket"
+        Resource  = "arn:aws:s3:::example-bucket"
+        Condition = { StringEquals = { "s3:prefix" = "some/prefix/path/" } }
+      },
+      {
+        Effect   = "Allow"
+        Action   = "s3:GetObject"
+        Resource = "arn:aws:s3:::example-bucket/some/prefix/path/*"
+      },
+    ]
+  })
 }
 
 resource "aws_lambda_permission" "api_gateway" {
@@ -251,14 +275,9 @@ info:
   title: example
   version: "1.0"
 paths:
-  /{domain}/files:
+  /important/files:
     get:
       parameters:
-        - name: domain
-          in: path
-          required: true
-          schema:
-            type: string
         - name: cursor
           in: query
           schema:
@@ -280,8 +299,8 @@ paths:
           application/json: |
             {
               "bucket": "${bucket}",
-              "prefix": "$util.escapeJavaScript($input.params('domain')).replaceAll("\\'", "'")/.well-known/",
-              "path": "$context.path",
+              "prefix": "some/prefix/path/",
+              "path": "$util.escapeJavaScript($context.path).replaceAll("\\'", "'")",
               "cursor": "$util.escapeJavaScript($input.params('cursor')).replaceAll("\\'", "'")",
               "options": {
                 "page_size": 100
@@ -296,5 +315,4 @@ paths:
             statusCode: "500"
 ```
 
-Keep the `$util.escapeJavaScript` calls: without them a caller can rewrite the request, and
-read objects under another prefix.
+Keep the `$util.escapeJavaScript` calls; see [Security](#security).
