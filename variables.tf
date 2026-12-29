@@ -1,6 +1,7 @@
 variable "binary_path" {
-  description = "Path to the built binary; the file must be named bootstrap."
+  description = "Path to the built binary, named bootstrap. Defaults to the build output in the module's folder."
   type        = string
+  default     = null
 }
 
 variable "function_name" {

@@ -1,8 +1,12 @@
 data "archive_file" "package" {
   type             = "zip"
-  source_file      = var.binary_path
   output_path      = "${path.root}/.terraform/${var.function_name}.zip"
   output_file_mode = "0755"
+
+  source_file = coalesce(
+    var.binary_path,
+    "${path.module}/target/x86_64-unknown-linux-musl/release/bootstrap",
+  )
 }
 
 resource "aws_lambda_function" "this" {

@@ -13,13 +13,11 @@ cd aws-s3-get-objects
 cargo zigbuild --release --target x86_64-unknown-linux-musl
 ```
 
-Then add the module to your Terraform project, with the path to your clone:
+Then add the module to your Terraform project, with the relative path to your clone:
 
 ```hcl
 module "s3_get_objects" {
-  source = "/path/to/aws-s3-get-objects"
-
-  binary_path = "/path/to/aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
+  source = "../aws-s3-get-objects"
 }
 ```
 
@@ -152,18 +150,14 @@ Two permissions are up to the implementer, both shown in the example below:
 - API Gateway needs permission to invoke the function.
 
 [Build](#build) the binary first. The module zips it while planning, so run plan and apply in
-the same working directory.
-
-#### Module variables
-
-| Variable | Type | Description |
-|---|---|---|
-| `binary_path` | string | Path to the built binary; the file must be named `bootstrap` |
+the same working directory. With a Git URL as `source`, set `binary_path`: the binary is not
+part of the repository.
 
 #### Module options
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| `binary_path` | string | build output in the module's folder | Path to the built binary; the file must be named `bootstrap` |
 | `function_name` | string | `"s3-get-objects"` | Name of the function, its role and its log group |
 | `memory_size` | number | `256` | Memory in MB; Lambda assigns CPU in proportion to it |
 | `timeout` | number | `10` | Time in seconds the function may run |
@@ -187,9 +181,7 @@ This example serves the JSON files under `<domain>/.well-known/` at `/{domain}/f
 
 ```hcl
 module "s3_get_objects" {
-  source = "./aws-s3-get-objects"
-
-  binary_path = "./aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
+  source = "../aws-s3-get-objects"
 }
 
 data "aws_iam_policy_document" "s3" {
