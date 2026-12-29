@@ -26,6 +26,13 @@ jobs:
           echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
       - run: cargo zigbuild --locked --release --target x86_64-unknown-linux-musl
 
+  vulnerabilities:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo install cargo-audit --version 0.23.0 --locked
+      - run: cargo audit
+
   terraform:
     runs-on: ubuntu-latest
     container: hashicorp/terraform:1.15.8
