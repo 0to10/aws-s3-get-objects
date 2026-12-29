@@ -14,6 +14,6 @@ output "function_name" {
 }
 
 output "role_name" {
-  description = "Name of the function's role, for attaching further policies."
+  description = "Name of the function's role, for attaching the S3 permissions."
   value       = aws_iam_role.this.name
 }

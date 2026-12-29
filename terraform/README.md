@@ -1,6 +1,11 @@
 # AWS S3 GetObjects: Terraform module
 
-Creates the Lambda with its role, its log group and the permission for API Gateway to invoke it.
+Creates the Lambda, its log group and a role that may only write to that log group.
+
+Two permissions are up to the implementer, both shown in the example below:
+
+- the role needs `s3:ListBucket` on the bucket and `s3:GetObject` on the objects;
+- API Gateway needs permission to invoke the function.
 
 ### Binary
 
@@ -12,14 +17,11 @@ while planning, so run plan and apply in the same working directory.
 | Variable | Type | Description |
 |---|---|---|
 | `binary_path` | string | Path to the built binary; the file must be named `bootstrap` |
-| `bucket_name` | string | Bucket the function may read from |
 
 ### Options
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `object_key_patterns` | list(string) | `["*"]` | Keys and prefixes the function may read; `*` matches any characters |
-| `api_gateway_execution_arns` | list(string) | `[]` | Execution ARNs of the REST APIs that may invoke the function |
 | `function_name` | string | `"s3-get-objects"` | Name of the function, its role and its log group |
 | `memory_size` | number | `256` | Memory in MB; Lambda assigns CPU in proportion to it |
 | `timeout` | number | `10` | Time in seconds the function may run |
@@ -33,7 +35,7 @@ while planning, so run plan and apply in the same working directory.
 | `invoke_arn` | ARN to use as the `uri` of an API Gateway integration |
 | `function_arn` | ARN of the function |
 | `function_name` | Name of the function |
-| `role_name` | Name of the function's role, for attaching further policies |
+| `role_name` | Name of the function's role, for attaching the S3 permissions |
 
 ### Use in API Gateway
 
@@ -45,10 +47,38 @@ This example serves the JSON files under `<domain>/.well-known/` at `/{domain}/f
 module "s3_get_objects" {
   source = "./aws-s3-get-objects/terraform"
 
-  binary_path                = "./aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
-  bucket_name                = "example-bucket"
-  object_key_patterns        = ["*/.well-known/*"]
-  api_gateway_execution_arns = [aws_api_gateway_rest_api.this.execution_arn]
+  binary_path = "./aws-s3-get-objects/target/x86_64-unknown-linux-musl/release/bootstrap"
+}
+
+data "aws_iam_policy_document" "s3" {
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = ["arn:aws:s3:::example-bucket"]
+
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["*/.well-known/*"]
+    }
+  }
+
+  statement {
+    actions   = ["s3:GetObject"]
+    resources = ["arn:aws:s3:::example-bucket/*/.well-known/*"]
+  }
+}
+
+resource "aws_iam_role_policy" "s3" {
+  name   = "s3"
+  role   = module.s3_get_objects.role_name
+  policy = data.aws_iam_policy_document.s3.json
+}
+
+resource "aws_lambda_permission" "api_gateway" {
+  action        = "lambda:InvokeFunction"
+  function_name = module.s3_get_objects.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_api_gateway_rest_api.this.execution_arn}/*/*"
 }
 
 resource "aws_api_gateway_rest_api" "this" {

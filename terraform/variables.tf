@@ -3,23 +3,6 @@ variable "binary_path" {
   type        = string
 }
 
-variable "bucket_name" {
-  description = "Bucket the function may read from."
-  type        = string
-}
-
-variable "object_key_patterns" {
-  description = "Keys and prefixes the function may read; * matches any characters."
-  type        = list(string)
-  default     = ["*"]
-}
-
-variable "api_gateway_execution_arns" {
-  description = "Execution ARNs of the REST APIs that may invoke the function."
-  type        = list(string)
-  default     = []
-}
-
 variable "function_name" {
   description = "Name of the function, its role and its log group."
   type        = string
