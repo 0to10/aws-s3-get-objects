@@ -2,12 +2,6 @@
 mock_provider "archive" {}
 
 mock_provider "aws" {
-  mock_data "aws_iam_policy_document" {
-    defaults = {
-      json = "{}"
-    }
-  }
-
   mock_resource "aws_cloudwatch_log_group" {
     defaults = {
       arn = "arn:aws:logs:eu-west-1:000000000000:log-group:example"
@@ -107,12 +101,12 @@ run "applies_the_options" {
 
 run "may_only_write_to_its_own_logs" {
   assert {
-    condition     = length(data.aws_iam_policy_document.logs.statement) == 1
+    condition     = length(jsondecode(aws_iam_role_policy.logs.policy).Statement) == 1
     error_message = "The role should have no permissions besides logging."
   }
 
   assert {
-    condition     = data.aws_iam_policy_document.logs.statement[0].resources == toset(["${aws_cloudwatch_log_group.this.arn}:*"])
+    condition     = jsondecode(aws_iam_role_policy.logs.policy).Statement[0].Resource == "${aws_cloudwatch_log_group.this.arn}:*"
     error_message = "The role should only write to the function's log group."
   }
 
