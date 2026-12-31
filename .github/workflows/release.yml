@@ -70,7 +70,8 @@ jobs:
           out="$RUNNER_TEMP/release"
           stage="$RUNNER_TEMP/stage"
           mkdir -p "$out" "$stage"
-          cp ./*.tf README.md LICENSE "$stage/"
+          cp ./*.tf LICENSE "$stage/"
+          cp RELEASE.md "$stage/README.md"
           cp -R bin "$stage/"
           (cd "$stage" && zip -r -X "$out/aws-s3-get-objects-$VERSION.zip" .)
 
