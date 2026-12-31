@@ -1,6 +1,7 @@
 use serde::Deserialize;
 use serde_json::value::RawValue;
 
+use crate::defaults::Defaults;
 use crate::error::GetObjectsError;
 
 #[derive(Deserialize)]
@@ -32,6 +33,7 @@ pub struct Options {
     pub resource_name: Option<String>,
     pub omit_exact_prefix_match: Option<bool>,
     pub page_size: Option<i32>,
+    pub defaults: Option<Defaults>,
 }
 
 #[cfg(test)]

@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::value::RawValue;
 use tokio::task::{JoinError, JoinSet};
 
+use crate::defaults::Defaults;
 use crate::error::GetObjectsError;
 use crate::links::Links;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
@@ -44,6 +45,7 @@ pub async fn get_objects<S: ObjectStore>(
         .unwrap_or_else(|| -> String { "objects".to_owned() });
     let omit_exact_prefix_match: bool = options.omit_exact_prefix_match.unwrap_or(true);
     let page_size: i32 = options.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+    let defaults: Defaults = options.defaults.unwrap_or_default();
 
     ensure_valid_page_size(page_size)?;
 
@@ -60,6 +62,7 @@ pub async fn get_objects<S: ObjectStore>(
         cursor,
         page_size,
         omit_exact_prefix_match,
+        &defaults,
     )
     .await?;
 
@@ -81,6 +84,7 @@ async fn fill_page<S: ObjectStore>(
     cursor: Option<&str>,
     page_size: i32,
     omit_exact_prefix_match: bool,
+    defaults: &Defaults,
 ) -> Result<FilledPage, GetObjectsError> {
     let mut items: Vec<Box<RawValue>> = Vec::new();
     let mut next_cursor: Option<String> = cursor.map(str::to_owned);
@@ -96,7 +100,7 @@ async fn fill_page<S: ObjectStore>(
             !(omit_exact_prefix_match && summary.key == prefix)
         });
 
-        total_bytes += total_size(&page.objects);
+        total_bytes += total_size(&page.objects) + defaults.max_bytes() * page.objects.len() as i64;
 
         if total_bytes > MAX_TOTAL_BYTES {
             if round == 1 {
@@ -111,7 +115,12 @@ async fn fill_page<S: ObjectStore>(
 
         let contents: Vec<Vec<u8>> = read_all(Arc::clone(&store), bucket, page.objects).await?;
 
-        (&mut items).extend(contents.into_iter().filter_map(stored_json::parse));
+        (&mut items).extend(
+            contents
+                .into_iter()
+                .filter_map(stored_json::parse)
+                .map(|item: Box<RawValue>| -> Box<RawValue> { defaults.apply(item) }),
+        );
         next_cursor = page.next_cursor;
 
         if next_cursor.is_none() || items.len() == page_size as usize {

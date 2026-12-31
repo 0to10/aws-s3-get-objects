@@ -1,6 +1,7 @@
 #![deny(dead_code)]
 #![deny(unsafe_code)]
 
+mod defaults;
 mod error;
 mod get_objects;
 mod links;

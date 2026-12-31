@@ -36,7 +36,8 @@ function; see [Use in API Gateway](#use-in-api-gateway) for a complete example.
   "options": {
     "resource_name": "objects",
     "omit_exact_prefix_match": true,
-    "page_size": 100
+    "page_size": 100,
+    "defaults": { "status": "draft" }
   }
 }
 ```
@@ -60,13 +61,17 @@ All parameters of the Options object are optional.
 | `resource_name` | string | `"objects"` | Name of the list in the response |
 | `omit_exact_prefix_match` | boolean | `true` | Leaves out an object whose key equals the prefix |
 | `page_size` | integer | `100` | Maximum number of items on a page, from 1 to 200 |
+| `defaults` | object | `{}` | Fields added to every object that lacks them; see below |
+
+`defaults` only looks at top-level fields: nested objects are not merged, and a stored `null` is
+kept. Items that are not objects, such as arrays, are returned unchanged.
 
 ### Response
 
 ```json
 {
   "objects": [
-    { "name": "Example", "version": 2 }
+    { "name": "Example", "version": 2, "status": "draft" }
   ],
   "_links": {
     "self": { "href": "/important/files" },
@@ -117,8 +122,9 @@ error until integration responses map `errorMessage` to a code. The recommended 
   is set.
 - Nested folders are excluded, but each one takes the place of an object while a page is
   filled. Many of them next to the objects lead to short pages.
-- A page cannot cover more than 5 MiB of objects, including those left out. It ends early when
-  a second or third round would exceed that.
+- A page cannot cover more than 5 MiB of objects, including those left out. The full size of
+  `defaults` counts for every object, also when it has the fields already. The page ends early
+  when a second or third round would exceed the limit.
 
 ### Security
 

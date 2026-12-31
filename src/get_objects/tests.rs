@@ -118,6 +118,15 @@ fn sized(page_size: i32) -> Request {
     Request { options: Some(options), ..request() }
 }
 
+fn with_defaults(defaults: Value) -> Request {
+    let options: Options = Options {
+        defaults: Some(serde_json::from_value(defaults).unwrap()),
+        ..Options::default()
+    };
+
+    Request { options: Some(options), ..request() }
+}
+
 async fn fail(store: Arc<FakeStore>, request: Request) -> Diagnostic {
     get_objects(store, request).await.err().expect("should fail").into()
 }
@@ -341,4 +350,22 @@ async fn fails_when_listing_fails() {
 
     assert_eq!(error.error_type, "ObjectsUnavailable");
     assert!(error.error_message.contains("cannot list"), "{}", error.error_message);
+}
+
+#[tokio::test]
+async fn adds_the_defaults_to_objects_that_lack_them() {
+    let store: Arc<FakeStore> = store(vec![object("a", Body::Bytes(b"{\"n\":1}")), object("b", Body::Bytes(b"{}"))]);
+
+    let response: Value = respond(store, with_defaults(json!({ "n": 0 }))).await;
+
+    assert_eq!(response["objects"], json!([{ "n": 1 }, { "n": 0 }]));
+}
+
+#[tokio::test]
+async fn counts_the_defaults_towards_the_size_limit() {
+    let text: String = "x".repeat(MAX_TOTAL_BYTES as usize / 2);
+
+    let error: Diagnostic = fail(numbered(2), with_defaults(json!({ "text": text }))).await;
+
+    assert_eq!(error.error_type, "PageTooLarge");
 }
