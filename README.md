@@ -125,6 +125,7 @@ error until integration responses map `errorMessage` to a code. The recommended 
 - A page cannot cover more than 5 MiB of objects, including those left out. The full size of
   `defaults` counts for every object, also when it has the fields already. The page ends early
   when a second or third round would exceed the limit.
+- S3 Multi-Region Access Points are not supported: a request that passes one as `bucket` fails.
 
 ### Security
 
