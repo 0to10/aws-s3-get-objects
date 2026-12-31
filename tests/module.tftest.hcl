@@ -19,7 +19,7 @@ run "uses_the_defaults" {
   command = plan
 
   assert {
-    condition     = endswith(data.archive_file.package.source_file, "/target/x86_64-unknown-linux-musl/release/bootstrap")
+    condition     = endswith(data.archive_file.package.source_file, "/bin/x86_64/bootstrap")
     error_message = "The binary should default to the build output in the module's folder."
   }
 
@@ -129,7 +129,7 @@ run "runs_on_arm64_on_request" {
   }
 
   assert {
-    condition     = endswith(data.archive_file.package.source_file, "/target/aarch64-unknown-linux-musl/release/bootstrap")
+    condition     = endswith(data.archive_file.package.source_file, "/bin/arm64/bootstrap")
     error_message = "The default binary should be the one built for the architecture."
   }
 }

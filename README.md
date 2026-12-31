@@ -11,7 +11,7 @@ Compile the binary, after installing the [build dependencies](#build):
 git clone https://git.example.com/aws-s3-get-objects.git
 cd aws-s3-get-objects
 
-cargo zigbuild --release --target x86_64-unknown-linux-musl
+./build.sh x86_64
 ```
 
 Then add the module to your Terraform project, with the relative path to your clone:
@@ -164,14 +164,15 @@ the caller, including `path` and `cursor`, through `$util.escapeJavaScript`, as 
 # Install dependencies
 pip3 install ziglang
 cargo install cargo-zigbuild
-rustup target add x86_64-unknown-linux-musl
+rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
 
 # Build
-cargo zigbuild --release --target x86_64-unknown-linux-musl
+./build.sh x86_64
+./build.sh arm64
 ```
 
-For `arm64`, use the target `aarch64-unknown-linux-musl` in both the `rustup` and the build
-command, and set `architecture` in the [module options](#module-options).
+The binaries are stored in `bin/x86_64/bootstrap` and `bin/arm64/bootstrap`. Only the one for
+the `architecture` in the [module options](#module-options) is needed.
 
 ### Test
 

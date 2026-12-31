@@ -1,10 +1,3 @@
-locals {
-  build_targets = {
-    x86_64 = "x86_64-unknown-linux-musl"
-    arm64  = "aarch64-unknown-linux-musl"
-  }
-}
-
 data "archive_file" "package" {
   type             = "zip"
   output_path      = "${path.root}/.terraform/${var.function_name}.zip"
@@ -12,7 +5,7 @@ data "archive_file" "package" {
 
   source_file = coalesce(
     var.binary_path,
-    "${path.module}/target/${local.build_targets[var.architecture]}/release/bootstrap",
+    "${path.module}/bin/${var.architecture}/bootstrap",
   )
 }
 

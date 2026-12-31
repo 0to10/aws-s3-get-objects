@@ -24,7 +24,7 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/zig"
           "$RUNNER_TEMP/zig/bin/pip" install cargo-zigbuild
           echo "$RUNNER_TEMP/zig/bin" >> "$GITHUB_PATH"
-      - run: cargo zigbuild --locked --release --target x86_64-unknown-linux-musl
+      - run: ./build.sh x86_64
 
   vulnerabilities:
     runs-on: ubuntu-latest
