@@ -128,7 +128,7 @@ fn with_defaults(defaults: Value) -> Request {
 }
 
 async fn fail(store: Arc<FakeStore>, request: Request) -> Diagnostic {
-    get_objects(store, request).await.err().expect("should fail").into()
+    get_objects(store, request).await.err().expect("should fail").into_diagnostic("example-id")
 }
 
 fn count(response: &Value) -> Option<usize> {
@@ -222,7 +222,10 @@ async fn rejects_a_page_size_outside_1_to_200() {
         let error: Diagnostic = fail(numbered(1), sized(page_size)).await;
 
         assert_eq!(error.error_type, "InvalidRequest");
-        assert!(error.error_message.contains("page_size"), "{}", error.error_message);
+        assert_eq!(
+            error.error_message,
+            format!("invalid request: page_size {page_size} is not between 1 and 200 (request id: example-id)")
+        );
     }
 }
 

@@ -7,17 +7,26 @@ use aws_sdk_s3::Client;
 
 use crate::error::GetObjectsError;
 use crate::object_store::{ObjectStore, ObjectSummary, Page};
+use crate::request_log::RequestLog;
 
 const FOLDER_SEPARATOR: &str = "/";
 const UNAVAILABLE: &str = "the objects could not be listed or read";
 
 pub struct S3ObjectStore {
     client: Client,
+    log: RequestLog,
 }
 
 impl S3ObjectStore {
-    pub fn new(client: Client) -> Self {
-        Self { client }
+    pub fn new(client: Client, log: RequestLog) -> Self {
+        Self { client, log }
+    }
+
+    /// Logs the details and returns an error without them, because it reaches the caller.
+    fn unavailable(&self, details: &str) -> GetObjectsError {
+        self.log.error(details);
+
+        GetObjectsError::ObjectsUnavailable(UNAVAILABLE.to_owned())
     }
 }
 
@@ -40,7 +49,10 @@ impl ObjectStore for S3ObjectStore {
             .send()
             .await
             .map_err(|e: SdkError<ListObjectsV2Error>| -> GetObjectsError {
-                unavailable(&format!("cannot list objects under {prefix}"), e)
+                self.unavailable(&format!(
+                    "cannot list objects under {prefix}: {}",
+                    DisplayErrorContext(e)
+                ))
             })?;
 
         let objects: Vec<ObjectSummary> = response
@@ -74,13 +86,11 @@ impl ObjectStore for S3ObjectStore {
             .send()
             .await
             .map_err(|e: SdkError<GetObjectError>| -> GetObjectsError {
-                unavailable(&format!("cannot read object {key}"), e)
+                self.unavailable(&format!("cannot read object {key}: {}", DisplayErrorContext(e)))
             })?;
 
         if object.content_length().unwrap_or(i64::MAX) > max_bytes {
-            eprintln!("object {key} grew after it was listed");
-
-            return Err(GetObjectsError::ObjectsUnavailable(UNAVAILABLE.to_owned()));
+            return Err(self.unavailable(&format!("object {key} grew after it was listed")));
         }
 
         let body: AggregatedBytes = object
@@ -88,16 +98,9 @@ impl ObjectStore for S3ObjectStore {
             .collect()
             .await
             .map_err(|e: ByteStreamError| -> GetObjectsError {
-                unavailable(&format!("cannot read object {key}"), e)
+                self.unavailable(&format!("cannot read object {key}: {}", DisplayErrorContext(e)))
             })?;
 
         Ok(body.to_vec())
     }
-}
-
-/// Logs the details and returns an error without them, because it reaches the caller.
-fn unavailable(details: &str, cause: impl std::error::Error) -> GetObjectsError {
-    eprintln!("{details}: {}", DisplayErrorContext(cause));
-
-    GetObjectsError::ObjectsUnavailable(UNAVAILABLE.to_owned())
 }

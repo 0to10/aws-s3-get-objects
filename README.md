@@ -100,9 +100,13 @@ kept. Items that are not objects, such as arrays, are returned unchanged.
 ```json
 {
   "errorType": "InvalidRequest",
-  "errorMessage": "invalid request: page_size 201 is not between 1 and 200"
+  "errorMessage": "invalid request: page_size 201 is not between 1 and 200 (request id: 8f5ab6c2-1d3e-4f70-9a8b-2c4d6e8f0a1b)"
 }
 ```
+
+Every message ends with the ID of the Lambda request. Search the function's CloudWatch logs for
+that ID to find the cause when the request could not be parsed or S3 failed; the response leaves
+it out.
 
 #### Response codes
 
