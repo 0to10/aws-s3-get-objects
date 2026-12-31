@@ -169,6 +169,9 @@ rustup target add x86_64-unknown-linux-musl
 cargo zigbuild --release --target x86_64-unknown-linux-musl
 ```
 
+For `arm64`, use the target `aarch64-unknown-linux-musl` in both the `rustup` and the build
+command, and set `architecture` in the [module options](#module-options).
+
 ### Test
 
 ```shell
@@ -194,6 +197,8 @@ part of the repository.
 |---|---|---|---|
 | `binary_path` | string | build output in the module's folder | Path to the built binary; the file must be named `bootstrap` |
 | `function_name` | string | `"s3-get-objects"` | Name of the function, its role and its log group |
+| `architecture` | string | `"x86_64"` | `x86_64` or `arm64`; the binary must be [built](#build) for it |
+| `publish` | bool | `false` | Publishes a version on every change and points the alias `live` at it |
 | `memory_size` | number | `256` | Memory in MB; Lambda assigns CPU in proportion to it |
 | `timeout` | number | `10` | Time in seconds the function may run |
 | `log_retention_days` | number | `30` | Number of days the logs are kept |
@@ -203,9 +208,11 @@ part of the repository.
 
 | Output | Description |
 |---|---|
-| `invoke_arn` | ARN to use as the `uri` of an API Gateway integration |
+| `invoke_arn` | ARN to use as the `uri` of an API Gateway integration; that of the alias when `publish` is `true` |
 | `function_arn` | ARN of the function |
 | `function_name` | Name of the function |
+| `version` | Latest published version, or `$LATEST` when `publish` is `false` |
+| `alias_name` | Name of the alias, or `null` when `publish` is `false`; use it as the `qualifier` of the invoke permission |
 | `role_name` | Name of the function's role, for attaching the S3 permissions |
 
 #### Use in API Gateway
@@ -252,6 +259,7 @@ resource "aws_iam_role_policy" "s3" {
 resource "aws_lambda_permission" "api_gateway" {
   action        = "lambda:InvokeFunction"
   function_name = module.s3_get_objects.function_name
+  qualifier     = module.s3_get_objects.alias_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_api_gateway_rest_api.this.execution_arn}/*/*"
 }

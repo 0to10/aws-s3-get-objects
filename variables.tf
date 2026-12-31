@@ -10,6 +10,23 @@ variable "function_name" {
   default     = "s3-get-objects"
 }
 
+variable "architecture" {
+  description = "Architecture the function runs on, x86_64 or arm64. The binary must be built for it."
+  type        = string
+  default     = "x86_64"
+
+  validation {
+    condition     = contains(["x86_64", "arm64"], var.architecture)
+    error_message = "The architecture must be x86_64 or arm64."
+  }
+}
+
+variable "publish" {
+  description = "Publishes a version on every change and points the alias live at it."
+  type        = bool
+  default     = false
+}
+
 variable "memory_size" {
   description = "Memory in MB. Lambda assigns CPU in proportion to it."
   type        = number

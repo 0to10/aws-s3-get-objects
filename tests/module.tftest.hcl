@@ -115,3 +115,64 @@ run "may_only_write_to_its_own_logs" {
     error_message = "The outputs should name the function and its role."
   }
 }
+
+run "runs_on_arm64_on_request" {
+  command = plan
+
+  variables {
+    architecture = "arm64"
+  }
+
+  assert {
+    condition     = aws_lambda_function.this.architectures[0] == "arm64"
+    error_message = "architecture should reach the function."
+  }
+
+  assert {
+    condition     = endswith(data.archive_file.package.source_file, "/target/aarch64-unknown-linux-musl/release/bootstrap")
+    error_message = "The default binary should be the one built for the architecture."
+  }
+}
+
+run "rejects_an_unknown_architecture" {
+  command = plan
+
+  variables {
+    architecture = "riscv64"
+  }
+
+  expect_failures = [var.architecture]
+}
+
+run "does_not_publish_by_default" {
+  assert {
+    condition     = !aws_lambda_function.this.publish && length(aws_lambda_alias.live) == 0
+    error_message = "No version or alias should be created by default."
+  }
+
+  assert {
+    condition     = output.invoke_arn == aws_lambda_function.this.invoke_arn && output.alias_name == null
+    error_message = "The outputs should point at the function itself."
+  }
+}
+
+run "publishes_a_version_behind_an_alias" {
+  variables {
+    publish = true
+  }
+
+  assert {
+    condition     = aws_lambda_function.this.publish && aws_lambda_alias.live[0].function_version == aws_lambda_function.this.version
+    error_message = "The alias should point at the published version."
+  }
+
+  assert {
+    condition     = output.invoke_arn == aws_lambda_alias.live[0].invoke_arn && output.alias_name == "live"
+    error_message = "The outputs should point at the alias."
+  }
+
+  assert {
+    condition     = output.version == aws_lambda_function.this.version
+    error_message = "The published version should be an output."
+  }
+}
