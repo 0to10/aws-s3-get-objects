@@ -1,4 +1,4 @@
-use aws_sdk_s3::error::{DisplayErrorContext, SdkError};
+use aws_sdk_s3::error::{DisplayErrorContext, ProvideErrorMetadata, SdkError};
 use aws_sdk_s3::operation::get_object::{GetObjectError, GetObjectOutput};
 use aws_sdk_s3::operation::list_objects_v2::{ListObjectsV2Error, ListObjectsV2Output};
 use aws_sdk_s3::primitives::{AggregatedBytes, ByteStreamError};
@@ -11,6 +11,7 @@ use crate::request_log::RequestLog;
 
 const FOLDER_SEPARATOR: &str = "/";
 const UNAVAILABLE: &str = "the objects could not be listed or read";
+const INVALID_CURSOR: &str = "invalid request: the cursor is not valid";
 
 pub struct S3ObjectStore {
     client: Client,
@@ -49,10 +50,17 @@ impl ObjectStore for S3ObjectStore {
             .send()
             .await
             .map_err(|e: SdkError<ListObjectsV2Error>| -> GetObjectsError {
-                self.unavailable(&format!(
+                let cursor_rejected: bool = rejects_cursor(&e, cursor);
+                let unavailable: GetObjectsError = self.unavailable(&format!(
                     "cannot list objects under {prefix}: {}",
                     DisplayErrorContext(e)
-                ))
+                ));
+
+                if cursor_rejected {
+                    GetObjectsError::InvalidRequest(INVALID_CURSOR.to_owned())
+                } else {
+                    unavailable
+                }
             })?;
 
         let objects: Vec<ObjectSummary> = response
@@ -102,5 +110,38 @@ impl ObjectStore for S3ObjectStore {
             })?;
 
         Ok(body.to_vec())
+    }
+}
+
+/// S3 has no error code of its own for a cursor it did not issue. The cursor is the only
+/// argument of a listing that can be invalid in this way: the page size is checked before.
+fn rejects_cursor(error: &impl ProvideErrorMetadata, cursor: Option<&str>) -> bool {
+    cursor.is_some() && error.code() == Some("InvalidArgument")
+}
+
+#[cfg(test)]
+mod tests {
+    use aws_sdk_s3::error::ErrorMetadata;
+
+    use super::*;
+
+    fn error(code: &str) -> ListObjectsV2Error {
+        ListObjectsV2Error::generic(ErrorMetadata::builder().code(code).build())
+    }
+
+    #[test]
+    fn blames_the_cursor_for_an_invalid_argument() {
+        assert!(rejects_cursor(&error("InvalidArgument"), Some("tampered")));
+    }
+
+    #[test]
+    fn does_not_blame_the_cursor_for_other_errors() {
+        assert!(!rejects_cursor(&error("AccessDenied"), Some("a")));
+        assert!(!rejects_cursor(&error("InvalidArgument"), None));
+    }
+
+    #[test]
+    fn maps_to_a_400_in_api_gateway() {
+        assert!(INVALID_CURSOR.starts_with("invalid request:"));
     }
 }

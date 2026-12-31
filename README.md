@@ -116,7 +116,7 @@ error until integration responses map `errorMessage` to a code. The recommended 
 | Code | Error type | Reason |
 |---|---|---|
 | 200 | | The page was returned, even if it holds no items |
-| 400 | `InvalidRequest` | A parameter is missing, has the wrong type or is out of range |
+| 400 | `InvalidRequest` | A parameter is missing, has the wrong type or is out of range, or S3 rejects the cursor |
 | 500 | `ObjectsUnavailable` | The objects could not be listed or read |
 | 500 | `PageTooLarge` | The first round exceeds 5 MiB |
 | 504 | | The function did not finish within the integration timeout |
