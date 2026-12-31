@@ -5,19 +5,25 @@ Objects in nested folders are excluded.
 
 ### Quick start
 
-Add the module to your Terraform project, with the location of the release as `source`:
+To use a published release, which contains the binaries, see [RELEASE.md](RELEASE.md).
+
+To use a clone of this repository, compile the binary after installing the
+[build dependencies](#build):
+
+```shell
+git clone https://git.example.com/aws-s3-get-objects.git
+cd aws-s3-get-objects
+
+./build.sh x86_64
+```
+
+Then add the module to your Terraform project, with the relative path to your clone:
 
 ```hcl
 module "s3_get_objects" {
-  source = "s3::https://s3.eu-west-1.amazonaws.com/example-releases/aws-s3-get-objects/1.2.3/aws-s3-get-objects-1.2.3.zip"
-
-  architecture = "arm64"
+  source = "../aws-s3-get-objects"
 }
 ```
-
-`terraform init` downloads and unpacks the release. It holds the Terraform module and the
-binaries for `x86_64` and `arm64`, so there is nothing to build. See [Source](#source) for the
-other ways to refer to the module.
 
 The function still needs permission to read your bucket, and API Gateway to invoke the
 function; see [Use in API Gateway](#use-in-api-gateway) for a complete example.
@@ -157,8 +163,6 @@ the caller, including `path` and `cursor`, through `$util.escapeJavaScript`, as 
 
 ### Build
 
-Only needed when working from the repository; a release contains both binaries.
-
 ```shell
 # Install dependencies
 pip3 install ziglang
@@ -175,34 +179,22 @@ the `architecture` in the [module options](#module-options) is needed.
 
 ### Test
 
-The tests are part of the repository, not of a release.
-
 ```shell
 cargo test
 ```
 
 ### Terraform
 
-The repository and its releases are a Terraform module. It creates the Lambda, its log group and a role that may only write to that log group.
+This repository is also a Terraform module. It creates the Lambda, its log group and a role that may only write to that log group.
 
 Two permissions are up to the implementer, both shown in the example below:
 
 - the role needs the S3 [permissions](#permissions);
 - API Gateway needs permission to invoke the function.
 
-The module zips the binary while planning, so run plan and apply in the same working directory.
-
-#### Source
-
-| `source` | Binary |
-|---|---|
-| `s3::https://…/aws-s3-get-objects-1.2.3.zip` | Included; `terraform init` needs AWS credentials with `s3:GetObject` on the file |
-| `https://…/aws-s3-get-objects-1.2.3.zip` | Included; the file must be readable without AWS credentials |
-| Relative path to a clone | [Build](#build) it first |
-| Git URL | [Build](#build) it elsewhere and set `binary_path`; the repository does not contain it |
-
-To upgrade, change the version in the URL and run `terraform init` again. The `version` argument
-of a module block only works with a registry.
+[Build](#build) the binary first. The module zips it while planning, so run plan and apply in
+the same working directory. With a Git URL as `source`, set `binary_path`: the binary is not
+part of the repository.
 
 #### Module options
 
@@ -236,7 +228,7 @@ This example serves the JSON files under `some/prefix/path/` at `/important/file
 
 ```hcl
 module "s3_get_objects" {
-  source = "s3::https://s3.eu-west-1.amazonaws.com/example-releases/aws-s3-get-objects/1.2.3/aws-s3-get-objects-1.2.3.zip"
+  source = "../aws-s3-get-objects"
 }
 
 resource "aws_iam_role_policy" "s3" {
