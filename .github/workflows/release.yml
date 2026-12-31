@@ -91,11 +91,12 @@ jobs:
       PUBLISH_BUCKET: ${{ vars.PUBLISH_BUCKET }}
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
-      PREFIX: aws-s3-get-objects/${{ needs.build.outputs.version }}/
+      PUBLISH_PATH: ${{ vars.PUBLISH_PATH }}
+      PREFIX: ${{ vars.PUBLISH_PATH }}/${{ needs.build.outputs.version }}/
     steps:
       - name: Check the settings
         run: |
-          for name in PUBLISH_BUCKET AWS_REGION AWS_ROLE_ARN; do
+          for name in PUBLISH_BUCKET PUBLISH_PATH AWS_REGION AWS_ROLE_ARN; do
             if [ -z "${!name}" ]; then
               echo "::error::repository variable $name is not set"
               exit 1
