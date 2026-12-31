@@ -1,5 +1,5 @@
 variable "binary_path" {
-  description = "Path to the built binary, named bootstrap. Defaults to the build output in the module's folder."
+  description = "Path to a binary of your own, named bootstrap and built for the architecture. Defaults to bin/<architecture>/bootstrap in the module's folder."
   type        = string
   default     = null
 }
